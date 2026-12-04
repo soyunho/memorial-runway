@@ -92,7 +92,7 @@ body.touch .kb,body:not(.touch) .tc{display:none}
 <div id="warn"></div>
 <div id="call"></div>
 <div id="radio" hidden aria-live="polite"></div>
-<div id="help"><kbd>↑</kbd> <kbd>↓</kbd> 기수 올림·내림 · <kbd>←</kbd> <kbd>→</kbd> 기울여 선회<br><kbd>Q</kbd> <kbd>E</kbd> 방향타 · <kbd>Z</kbd> <kbd>X</kbd> 추력 내림·올림<br><kbd>V</kbd> 시점 · <kbd>M</kbd> 소리 · <kbd>P</kbd> 일시정지 · <kbd>R</kbd> 다시 시작</div>
+<div id="help"><kbd>↑</kbd> <kbd>↓</kbd> 기수 올림·내림 · <kbd>←</kbd> <kbd>→</kbd> 기울여 선회<br><kbd>Q</kbd> <kbd>E</kbd> 방향타 · <kbd>Z</kbd> <kbd>X</kbd> 추력 내림·올림<br><kbd>T</kbd> <kbd>G</kbd> 기수 트림 올림·내림<br><kbd>V</kbd> 시점 · <kbd>M</kbd> 소리 · <kbd>P</kbd> 일시정지 · <kbd>R</kbd> 다시 시작</div>
 <div id="pad">
   <button data-k="left">◀</button><button data-k="up">기수 ▲</button><button data-k="right">▶</button>
   <button data-k="thrDn">추력 −</button><button data-k="down">기수 ▼</button><button data-k="thrUp">추력 +</button>
@@ -102,6 +102,7 @@ body.touch .kb,body:not(.touch) .tc{display:none}
 <div id="tpad">
   <div id="tUtil"></div>
   <div><button data-k="thrDn">추력 −</button><button data-k="thrUp">추력 +</button></div>
+  <div><button data-k="trimDn" class="sm">기수 트림 ▼</button><button data-k="trimUp" class="sm">기수 트림 ▲</button></div>
   <div><button data-k="yawL">◀ 방향타</button><button data-k="yawR">방향타 ▶</button></div>
 </div>
 
@@ -114,7 +115,8 @@ body.touch .kb,body:not(.touch) .tc{display:none}
   <p><b>날씨</b> · 사고 당일과 같은 겨울 아침 9시 무렵입니다. 하늘은 맑고 바람은 거의 없으며(약 1 m/s), 해가 남동쪽 낮은 곳(왼쪽 앞)에 떠 있습니다.</p>
   <p><b>목표</b> · 활주로 위에, 날개를 수평으로, 분당 700피트(fpm) 이하로 부드럽게 동체착륙하세요. 이 활주로 끝에는 둔덕이 없습니다.</p>
   <ul class="k mute">
-    <li class="kb"><kbd>↑</kbd> <kbd>↓</kbd> 기수, <kbd>←</kbd> <kbd>→</kbd> 기울여 선회, <kbd>Q</kbd> <kbd>E</kbd> 방향타, <kbd>Z</kbd> <kbd>X</kbd> 추력.</li>
+    <li class="kb"><kbd>↑</kbd> <kbd>↓</kbd> 기수, <kbd>←</kbd> <kbd>→</kbd> 기울여 선회, <kbd>Q</kbd> <kbd>E</kbd> 방향타, <kbd>Z</kbd> <kbd>X</kbd> 추력, <kbd>T</kbd> <kbd>G</kbd> 기수 트림.</li>
+    <li>실제 비행기처럼 움직입니다. 조종간을 놓으면 비행기는 트림이 맞춰 둔 자세로 돌아가고, 기울인 날개는 저절로 펴지지 않습니다. 오래 기수를 든 채로 가려면 기수 트림을 쓰세요.</li>
     <li class="tc">왼쪽 아래 조종간을 끌어 위아래로 기수, 좌우로 선회합니다. 오른쪽 아래 버튼은 추력과 방향타 트림입니다. 세로 화면을 권장합니다.</li>
     <li>오른쪽 엔진만 돌기 때문에 기수가 왼쪽으로 돌아가려 합니다. <span class="kb"><kbd>E</kbd></span><span class="tc">「방향타 ▶」</span>로 방향타 트림을 오른쪽에 맞춰 두세요(계기판의 초록 눈금). 추력을 바꾸면 필요한 트림도 바뀝니다.</li>
     <li>관제탑과의 무선 교신이 자막과 음성으로 나옵니다. 호출부호는 가상입니다.</li>
@@ -151,7 +153,7 @@ const RWY=2800,HW=22.5,BERM=RWY+264,START_S=-7000,AIM=300,MAX_VS=3.6,HDG0=190;
 const MU_RWY=0.14,MU_GRASS=0.45;
 const VIEWS=['조종석','뒤따라가기','밖에서 보기'];
 let W=innerWidth,H=innerHeight,st=null,running=false,paused=false,view=0,last=0,muted=false,fpv=null;
-const keys={up:0,down:0,left:0,right:0,yawL:0,yawR:0,thrUp:0,thrDn:0};
+const keys={up:0,down:0,left:0,right:0,yawL:0,yawR:0,thrUp:0,thrDn:0,trimUp:0,trimDn:0};
 const wp=(s,l,h)=>new THREE.Vector3(l,h,-s);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rnd=(a,b)=>a+Math.random()*(b-a);
@@ -163,6 +165,8 @@ if(TOUCH){document.body.classList.add('touch');for(const id of['bView','bMute','
 const renderer=new THREE.WebGLRenderer({canvas:$('gl'),antialias:true,logarithmicDepthBuffer:true});
 renderer.setPixelRatio(Math.min(TOUCH?1.5:2,devicePixelRatio||1));
 const PR=renderer.getPixelRatio();
+// filmic tone curve: deeper shadows, softer highlights, so the low winter sun reads as light rather than flat colour
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.25;
 const scene=new THREE.Scene();
 // 2024-12-29 about 09:00 KST at Muan: clear, good visibility, wind about 1 m/s.
 // Sun computed for 35.0°N 126.4°E: elevation about 13°, azimuth about 131° (low in the south-east, left-front on the runway 19 approach).
@@ -192,10 +196,31 @@ renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 sun.castShadow=true;sun.shadow.mapSize.set(TOUCH?1024:2048,TOUCH?1024:2048);sun.shadow.bias=-0.0004;
 Object.assign(sun.shadow.camera,{left:-70,right:70,top:70,bottom:-70,near:10,far:4500});
 
-// ground: winter rice paddies
-const fieldTex=tex(1024,1024,(g,w,h)=>{g.fillStyle='#8a8062';g.fillRect(0,0,w,h);const cols=['#8f8566','#9a8d6a','#857b5c','#a39675','#7d7656','#958a68','#76784f','#8a8060','#6f7550'];
-  for(let y=0;y<h;){const rh=50+Math.random()*110;for(let x=0;x<w;){const rw=70+Math.random()*190;g.fillStyle=cols[Math.random()*cols.length|0];g.fillRect(x+2,y+2,rw-4,rh-4);g.strokeStyle='rgba(0,0,0,.07)';for(let k=5;k<rh;k+=5){g.beginPath();g.moveTo(x,y+k);g.lineTo(x+rw,y+k);g.stroke()}x+=rw}y+=rh}},[40,40]);
-plane(64000,64000,new THREE.MeshLambertMaterial({map:fieldTex}),0,0,0);
+// ground: winter rice paddies after harvest. Each paddy gets its own straw tone, stubble rows, speckle and a pale dike;
+// farm roads and dark ditches cut through blocks of paddies. A second, much larger blotch texture is multiplied in
+// inside the shader so the 1.6 km tile never reads as a repeating pattern.
+const fieldTex=tex(2048,2048,(g,w,h)=>{g.fillStyle='#b7ad8c';g.fillRect(0,0,w,h);
+  const cols=['#8d8263','#978b69','#82795b','#a1946f','#7a7455','#90876a','#6e7350','#8b8060','#a69a78','#746a4e','#5f6847'];
+  let y=0;while(y<h){const bh=180+Math.random()*260;let x=0;while(x<w){const bw=260+Math.random()*420;
+      const vert=Math.random()<.5,n=vert?Math.max(2,Math.round(bw/(55+Math.random()*40))):Math.max(2,Math.round(bh/(40+Math.random()*30)));
+      for(let i=0;i<n;i++){const fx=vert?x+bw*i/n:x,fy=vert?y:y+bh*i/n,fw=vert?bw/n:bw,fh=vert?bh:bh/n;
+        const base=cols[Math.random()*cols.length|0];g.fillStyle=base;g.fillRect(fx+2,fy+2,fw-4,fh-4);
+        g.strokeStyle=`rgba(${Math.random()<.5?'40,34,20':'235,225,190'},${.06+Math.random()*.08})`;g.lineWidth=1;
+        if(vert)for(let k=fx+4;k<fx+fw-3;k+=3){g.beginPath();g.moveTo(k,fy+3);g.lineTo(k,fy+fh-3);g.stroke()}
+        else for(let k=fy+4;k<fy+fh-3;k+=3){g.beginPath();g.moveTo(fx+3,k);g.lineTo(fx+fw-3,k);g.stroke()}
+        for(let k=0;k<fw*fh/90;k++){const v=Math.random();g.fillStyle=v<.5?'rgba(30,26,16,.12)':'rgba(255,248,220,.10)';g.fillRect(fx+Math.random()*fw,fy+Math.random()*fh,2,2)}
+        if(Math.random()<.12){g.fillStyle='rgba(120,140,150,.35)';g.fillRect(fx+fw*.2,fy+fh*.3,fw*.4,fh*.25)}}// leftover water in a paddy
+      g.fillStyle='#cfc6a4';g.fillRect(x,y,bw,3);g.fillRect(x,y,3,bh);                     // farm road along the block
+      if(Math.random()<.4){g.fillStyle='rgba(50,58,52,.7)';g.fillRect(x+bw-3,y,2,bh)}    // drainage ditch
+      x+=bw}y+=bh}},[40,40]);
+const macroTex=tex(256,256,(g,w,h)=>{g.fillStyle='#808080';g.fillRect(0,0,w,h);
+  for(let i=0;i<260;i++){const x=Math.random()*w,y=Math.random()*h,r=8+Math.random()*40,v=Math.random()<.5?0:255;
+    for(const dx of[-w,0,w])for(const dy of[-h,0,h]){const gr=g.createRadialGradient(x+dx,y+dy,0,x+dx,y+dy,r);gr.addColorStop(0,`rgba(${v},${v},${v},.10)`);gr.addColorStop(1,`rgba(${v},${v},${v},0)`);g.fillStyle=gr;g.fillRect(x+dx-r,y+dy-r,r*2,r*2)}}},[1,1]);
+const groundMat=new THREE.MeshLambertMaterial({map:fieldTex});
+groundMat.onBeforeCompile=sh=>{sh.uniforms.macro={value:macroTex};
+  sh.fragmentShader='uniform sampler2D macro;\n'+sh.fragmentShader.replace('#include <map_fragment>',
+    '#include <map_fragment>\n diffuseColor.rgb*=mix(.72,1.28,texture2D(macro,vUv*.29).r)*mix(.9,1.1,texture2D(macro,vUv*.071+.37).r);')};
+plane(64000,64000,groundMat,0,0,0);
 // airfield grass: dry winter tan (from aerial photos)
 plane(4000,900,new THREE.MeshLambertMaterial({map:tex(256,256,(g,w,h)=>noiseFill(g,w,h,'#9a8f6c',.18,5000),[60,14])}),1400,-120,0.05);
 // water: a bay north of the airport (under the runway 19 approach), coast further west, tidal flats along it
@@ -273,9 +298,18 @@ function makeLabel(){const t=tex(1024,190,g=>{g.fillStyle='rgba(10,16,24,.65)';g
 {const cone=new THREE.ConeGeometry(4,13,6);cone.translate(0,6.5,0);const im=new THREE.InstancedMesh(cone,lam(0x3d5638),900);const m=new THREE.Matrix4();let n=0;
  const bad=(s,l)=>(s>-1200&&s<3700&&l>-750&&l<520)||s<-2800||l>5900||(s>2900&&s<3400&&l>300&&l<800);
  while(n<900){const cs=rnd(-2700,9000),cl=rnd(-6000,5800);if(bad(cs,cl))continue;for(let k=0;k<18&&n<900;k++){const s=cs+rnd(-120,120),l=cl+rnd(-120,120);if(bad(s,l))continue;const sc=rnd(.7,1.4);m.makeScale(sc,sc*rnd(.8,1.3),sc);m.setPosition(l,0,-s);im.setMatrixAt(n++,m)}}scene.add(im)}
-for(let i=0;i<22;i++){const r=rnd(1200,3200),h=rnd(200,520);const c=new THREE.Mesh(new THREE.ConeGeometry(r,h,7),new THREE.MeshLambertMaterial({color:0x5c6957,flatShading:true}));
-  const far=i<14;c.position.copy(far?wp(rnd(7000,22000),rnd(-15000,-2500),h/2-10):wp(rnd(-22000,-9000),rnd(-14000,-3500),h/2-10));c.rotation.y=rnd(0,6);scene.add(c)}
-for(let i=0;i<6;i++){const r=rnd(400,1200),h=rnd(80,220);const c=new THREE.Mesh(new THREE.ConeGeometry(r,h,7),new THREE.MeshLambertMaterial({color:0x55634f,flatShading:true}));c.position.copy(wp(rnd(-12000,14000),rnd(5000,16000),h/2-5));scene.add(c)}
+// hills: smooth ridged heightfields with vertex colours (winter forest on the slopes, bare brown on the crests)
+{const fbm=(x,y)=>{let v=0,a=1,f=1;for(let o=0;o<5;o++){v+=a*Math.sin(x*f*.9+Math.sin(y*f*.7+o*1.7)*1.3+o)*Math.cos(y*f*1.1-x*f*.3+o*2.3);a*=.5;f*=2.03}return v};
+ const hillMat=new THREE.MeshLambertMaterial({vertexColors:true});
+ const hill=(s,l,r,h,seed)=>{const seg=56,g=new THREE.PlaneGeometry(r*2.4,r*2.4,seg,seg);g.rotateX(-Math.PI/2);const p=g.attributes.position,col=[];
+   const cF=new THREE.Color(0x45523f),cB=new THREE.Color(0x7a6e55),cD=new THREE.Color(0x343f33),c=new THREE.Color();
+   for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),d=Math.hypot(x,z)/r,n=fbm(x/r*2.2+seed,z/r*2.2-seed);
+     const fall=Math.max(0,1-d*d)**1.6,y=Math.max(0,h*fall*(.75+.35*n)+h*.12*Math.abs(fbm(x/r*6+seed*2,z/r*6))*fall)-8;p.setY(i,y);
+     const t=clamp(y/h,0,1);c.copy(cF).lerp(cB,clamp((t-.55)*2.2,0,1)).lerp(cD,clamp(.5+.5*fbm(x/r*9,z/r*9+seed),0,1)*.35);col.push(c.r,c.g,c.b)}
+   g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();
+   const m=new THREE.Mesh(g,hillMat);m.position.copy(wp(s,l,0));m.rotation.y=rnd(0,6);m.receiveShadow=true;scene.add(m)};
+ for(let i=0;i<22;i++){const far=i<14;far?hill(rnd(7000,22000),rnd(-15000,-2500),rnd(1500,3600),rnd(220,520),i):hill(rnd(-22000,-9000),rnd(-14000,-3500),rnd(1500,3600),rnd(220,520),i)}
+ for(let i=0;i<6;i++)hill(rnd(-12000,14000),rnd(5000,16000),rnd(500,1300),rnd(80,220),i+30)}
 
 // ---------- aircraft (generic 737-800 class twin-jet, no livery; nose toward -Z, right wing toward +X) ----------
 const ac=new THREE.Group();ac.rotation.order='YXZ';scene.add(ac);
@@ -349,40 +383,78 @@ const spkGeo=new THREE.BufferGeometry();spkGeo.setAttribute('position',new THREE
 scene.add(new THREE.Points(spkGeo,new THREE.PointsMaterial({color:0xffb050,size:3*PR,sizeAttenuation:false,map:glow,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending})));
 
 // ---------- simulation ----------
+// ---------- flight model: 6-DOF rigid body ----------
+// Body axes x forward, y right, z down; world axes s (along runway 19), l (right), down = -h.
+// Forces and moments come from angle of attack, sideslip, body rates and control surfaces (737-800 class numbers,
+// clean wing since the flaps are out). Nothing is scripted: bank does not level itself, the running right engine
+// yaws the nose left unless the rudder is trimmed, and the airplane flies the angle of attack its pitch trim sets.
+const B=34.3,CBAR=3.96,IXX=1.2e6,IYY=2.0e6,IZZ=3.4e6,ENG_Y=4.9,ENG_Z=1.5;
+// ELEV: full stick moves the trimmed angle of attack about 6°; TRIM: the stabiliser trim has its own, larger range
+const ELEV=0.16,TRIMC=0.325,AIL=0.028,RUDN=0.028,CM_A=1.5;
+function CL(a){const as=14*DEG;return a<=as?0.3+5.5*a:Math.max(0.5,0.3+5.5*as-4*(a-as))}
+const dcm=(ph,th,ps)=>{const cf=Math.cos(ph),sf=Math.sin(ph),ct=Math.cos(th),stt=Math.sin(th),cp=Math.cos(ps),sp=Math.sin(ps);
+  return[[ct*cp,sf*stt*cp-cf*sp,cf*stt*cp+sf*sp],[ct*sp,sf*stt*sp+cf*cp,cf*stt*sp-sf*cp],[-stt,sf*ct,cf*ct]]};
+const geF=h=>h<34?1+0.12*(1-Math.max(0,h)/34)**2:1;
 function reset(){
-  st={s:START_S,l:140,h:Math.tan(3*DEG)*(AIM-START_S),V:88,gam:-3*DEG,psi:-1*DEG,th:4.8*DEG,phi:0,thr:0.36,cmd:0.36,rud:0.25,phase:'air',
-      trail:[],td:null,bermV:null,calls:new Set(),stall:false,t:0,ds:0,dl:0,dh:0,sinkT:0,emit:0,yawR:0};
+  const V=88,gam=-3*DEG,psi=-1*DEG,q=0.5*RHO*V*V,thr=0.36,T=thr*TMAX;
+  const a0=(M*G*Math.cos(gam)/(q*S)-0.3)/5.5;                         // trimmed angle of attack
+  const trim=(CM_A*a0-T*ENG_Z/(q*S*CBAR))/TRIMC;                        // pitch trim that holds it
+  const rud=T*ENG_Y/(RUDN*q*S*B);                                       // rudder trim that cancels the engine
+  st={s:START_S,l:140,h:Math.tan(3*DEG)*(AIM-START_S),V,gam,psi,th:gam+a0,phi:0,p:0,q:0,r:0,
+      vs_:V*Math.cos(gam)*Math.cos(psi),vl:V*Math.cos(gam)*Math.sin(psi),vd:-V*Math.sin(gam),
+      el:0,ail:0,trim,thr,cmd:thr,rud,rudNeed:rud,alpha:a0,beta:0,nz:1,phase:'air',
+      trail:[],td:null,bermV:null,calls:new Set(),stall:false,t:0,ds:0,dl:0,dh:0,sinkT:0,emit:0};
+  st.ds=st.vs_;st.dl=st.vl;st.dh=-st.vd;
   for(const p of puffs){p.life=0;p.sp.visible=false}spkPos.fill(-9999);
   radioReset();
 }
-function CL(a){const as=14*DEG;return a<=as?0.3+5.5*a:Math.max(0.5,0.3+5.5*as-4*(a-as))}
+// light, calm-morning gusts (smooth sums of sines with fixed phases)
+const gust=(t,a,b,c)=>a*Math.sin(.37*t+b)+a*.6*Math.sin(1.13*t+c)+a*.35*Math.sin(2.9*t+b+c);
+function flyStep(dt){
+  const s=st;
+  // controls: surfaces follow the stick at a finite rate; keyboard input ramps, analog stick is proportional
+  const rate=(cur,tgt,k)=>cur+clamp(tgt-cur,-k*dt,k*dt);
+  s.el=rate(s.el,keys.up-keys.down,1.5);s.ail=rate(s.ail,keys.right-keys.left,3);
+  s.trim=clamp(s.trim+(keys.trimUp-keys.trimDn)*0.12*dt,-1,2);
+  s.cmd=clamp(s.cmd+(keys.thrUp-keys.thrDn)*0.35*dt,0,1);
+  s.thr+=(s.cmd-s.thr)*Math.min(1,dt/(s.cmd>s.thr?3.2:2));             // engine spools slower up than down
+  s.rud=clamp(s.rud+(keys.yawR-keys.yawL)*0.6*dt,-1,1);
+  // air-relative velocity in body axes (wind about 1 m/s from the right, plus gusts, weaker near the ground)
+  const lowF=Math.min(1,s.h/60+0.35);
+  const wl=-(1+gust(s.t,.35,0,1)),wv=gust(s.t*1.3,.45,2,3)*lowF,ws=gust(s.t*.8,.4,4,5);
+  const R=dcm(s.phi,s.th,s.psi),va=[s.vs_-ws,s.vl-wl,s.vd-wv];
+  const u=R[0][0]*va[0]+R[1][0]*va[1]+R[2][0]*va[2],v=R[0][1]*va[0]+R[1][1]*va[1]+R[2][1]*va[2],w=R[0][2]*va[0]+R[1][2]*va[1]+R[2][2]*va[2];
+  const V=Math.max(30,Math.hypot(u,v,w)),al=Math.atan2(w,u),be=Math.asin(clamp(v/V,-1,1));
+  const qd=0.5*RHO*V*V,qS=qd*S,ge=geF(s.h),T=s.thr*TMAX;
+  const ph=s.p*B/(2*V),qh=s.q*CBAR/(2*V),rh=s.r*B/(2*V);
+  // forces
+  const cl=CL(al)*ge,cd=0.03+0.06*cl*cl/ge+0.5*be*be,cy=-0.8*be;
+  const L=qS*cl,D=qS*cd;
+  const fx=L*Math.sin(al)-D*Math.cos(al)+T,fy=qS*cy,fz=-L*Math.cos(al)-D*Math.sin(al);
+  // moments: stability, damping, controls, the one running engine (right side, below the wing), ground-effect nose-down
+  const as=14*DEG,stallX=Math.max(0,al-as);
+  const Cl=-0.12*be-0.45*ph+0.12*rh+AIL*s.ail+0.003*s.rud+gust(s.t*1.7,.0005,6,7)*lowF+(stallX?0.01*Math.sin(s.t*2.3):0);
+  const Cm=-CM_A*al-20*qh+ELEV*s.el+TRIMC*s.trim-(ge-1)*0.35-1.2*stallX;
+  const Cn=0.12*be-0.15*rh-0.03*ph+RUDN*s.rud-0.004*s.ail;
+  const Lm=Cl*qS*B,Mm=Cm*qS*CBAR+T*ENG_Z,Nm=Cn*qS*B-T*ENG_Y;
+  s.p+=(Lm-(IZZ-IYY)*s.q*s.r)/IXX*dt;s.q+=(Mm-(IXX-IZZ)*s.p*s.r)/IYY*dt;s.r+=(Nm-(IYY-IXX)*s.p*s.q)/IZZ*dt;
+  // attitude from body rates
+  const sf=Math.sin(s.phi),cf=Math.cos(s.phi),tt=Math.tan(s.th),ct=Math.cos(s.th);
+  s.phi+=(s.p+(s.q*sf+s.r*cf)*tt)*dt;s.th+=(s.q*cf-s.r*sf)*dt;s.psi+=((s.q*sf+s.r*cf)/ct)*dt;
+  // translate: body forces to world, plus gravity
+  const fw=[R[0][0]*fx+R[0][1]*fy+R[0][2]*fz,R[1][0]*fx+R[1][1]*fy+R[1][2]*fz,R[2][0]*fx+R[2][1]*fy+R[2][2]*fz+M*G];
+  s.vs_+=fw[0]/M*dt;s.vl+=fw[1]/M*dt;s.vd+=fw[2]/M*dt;
+  s.s+=s.vs_*dt;s.l+=s.vl*dt;s.h-=s.vd*dt;
+  s.ds=s.vs_;s.dl=s.vl;s.dh=-s.vd;s.V=V;s.alpha=al;s.beta=be;s.nz=-fz/(M*G);
+  s.gam=Math.atan2(s.dh,Math.hypot(s.ds,s.dl));s.stall=al>as;
+  s.rudNeed=clamp(T*ENG_Y/(RUDN*qS*B),-1,1);
+}
 const onRunway=s=>s.s>=-60&&s.s<=RWY&&Math.abs(s.l)<=HW;
 
 function step(dt){
   const s=st;s.t+=dt;
   if(s.phase==='air'){
-    s.th=clamp(s.th+(keys.up-keys.down)*3*DEG*dt,-8*DEG,18*DEG);
-    const ri=keys.right-keys.left;
-    s.phi=ri?s.phi+ri*12*DEG*dt:s.phi-Math.sign(s.phi)*Math.min(Math.abs(s.phi),4*DEG*dt);
-    s.phi+=(Math.sin(s.t*.7)+.6*Math.sin(s.t*1.9+1))*0.4*DEG*dt;
-    s.phi=clamp(s.phi,-35*DEG,35*DEG);
-    // throttle lever moves at once; the engine follows over a few seconds (spool up slower than down)
-    s.cmd=clamp(s.cmd+(keys.thrUp-keys.thrDn)*0.35*dt,0,1);
-    s.thr+=(s.cmd-s.thr)*Math.min(1,dt/(s.cmd>s.thr?3.2:2));
-    // rudder trim (Q/E): stays where it is set. Only the right engine runs, so its thrust yaws the nose left.
-    s.rud=clamp(s.rud+(keys.yawR-keys.yawL)*0.6*dt,-1,1);
-    s.yawR=s.rud*2*DEG-1.4*DEG*s.thr;
-    s.phi+=s.yawR*0.35*dt;
-    const a=s.th-s.gam,q=0.5*RHO*s.V*s.V,ge=s.h<34?1+0.12*(1-s.h/34)**2:1;
-    const cl=CL(a)*ge,cd=0.03+0.06*cl*cl/ge,Lf=q*S*cl,D=q*S*cd,T=s.thr*TMAX;
-    const turb=(0.006*Math.sin(1.3*s.t)+0.004*Math.sin(2.7*s.t+1)+0.003*Math.sin(4.1*s.t+2))*0.35*Math.min(1,s.h/30+0.3);
-    s.V=Math.max(20,s.V+((T*Math.cos(a)-D)/M-G*Math.sin(s.gam))*dt);
-    s.gam+=((Lf*Math.cos(s.phi)+T*Math.sin(a)-M*G*Math.cos(s.gam))/(M*s.V)+turb)*dt;
-    s.psi+=(Lf*Math.sin(s.phi)/(M*s.V*Math.cos(s.gam))+s.yawR)*dt;
-    const wind=1+0.4*Math.sin(0.23*s.t)+0.2*Math.sin(0.71*s.t);
-    s.ds=s.V*Math.cos(s.gam)*Math.cos(s.psi);s.dl=s.V*Math.cos(s.gam)*Math.sin(s.psi)-wind;s.dh=s.V*Math.sin(s.gam);
-    s.s+=s.ds*dt;s.l+=s.dl*dt;s.h+=s.dh*dt;
-    s.stall=a>14*DEG;
+    flyStep(dt);
     const ft=s.h*3.281,vs=-s.dh*196.85;
     for(const c of[100,50,40,30,20,10])if(ft<c&&!s.calls.has(c)&&s.s>-2500){s.calls.add(c);callout(String(c));say(c===100?'one hundred':({50:'fifty',40:'forty',30:'thirty',20:'twenty',10:'ten'})[c])}
     s.sinkT-=dt;if(ft<1000&&ft>50&&vs>1300&&s.sinkT<=0){s.sinkT=4;say('sink rate')}
@@ -509,10 +581,19 @@ function cockpit(){
   const s=st,vh=vhOf();
   if(fpv){const[x,y]=fpv;ctx.strokeStyle='#7dff9a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,7,0,7);ctx.moveTo(x-20,y);ctx.lineTo(x-7,y);ctx.moveTo(x+7,y);ctx.lineTo(x+20,y);ctx.moveTo(x,y-7);ctx.lineTo(x,y-14);ctx.stroke()}
   if(s.phase==='slide'&&s.V>3){const onR=onRunway(s);for(let i=0;i<(onR?16:6);i++){const px=W/2+(Math.random()-.5)*W*.8,py=vh-Math.random()*vh*.22;if(onR){ctx.fillStyle=`rgba(255,${170+Math.random()*80|0},70,.9)`;ctx.fillRect(px,py,2,2)}else{ctx.fillStyle='rgba(120,100,70,.3)';ctx.beginPath();ctx.arc(px,py,8+Math.random()*16,0,7);ctx.fill()}}}
-  ctx.fillStyle='#14181c';
-  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(W*.07,0);ctx.lineTo(W*.025,vh);ctx.lineTo(0,vh);ctx.fill();
-  ctx.beginPath();ctx.moveTo(W,0);ctx.lineTo(W*.93,0);ctx.lineTo(W*.975,vh);ctx.lineTo(W,vh);ctx.fill();
+  // windscreen glass: faint sky reflection and a soft vignette toward the frame
+  let gr=ctx.createLinearGradient(0,0,W*.6,vh);gr.addColorStop(0,'rgba(255,255,255,.05)');gr.addColorStop(.45,'rgba(255,255,255,0)');gr.addColorStop(.62,'rgba(255,255,255,.035)');gr.addColorStop(.7,'rgba(255,255,255,0)');ctx.fillStyle=gr;ctx.fillRect(0,0,W,vh);
+  gr=ctx.createRadialGradient(W/2,vh*.45,Math.min(W,vh)*.35,W/2,vh*.45,Math.max(W,vh)*.75);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,.35)');ctx.fillStyle=gr;ctx.fillRect(0,0,W,vh);
+  // frame: side pillars and the centre post between the two front windows (seen from the left seat, right of centre)
+  const pil=(x0,x1,x2,x3)=>{const g=ctx.createLinearGradient(Math.min(x0,x3),0,Math.max(x1,x2),0);g.addColorStop(0,'#0c0f12');g.addColorStop(.7,'#1d2226');g.addColorStop(1,'#2b3137');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(x0,0);ctx.lineTo(x1,0);ctx.lineTo(x2,vh);ctx.lineTo(x3,vh);ctx.fill()};
+  pil(0,W*.07,W*.025,0);pil(W,W*.93,W*.975,W);
+  {const cx=W*.62,g=ctx.createLinearGradient(cx-8,0,cx+8,0);g.addColorStop(0,'#0d1013');g.addColorStop(.5,'#262c31');g.addColorStop(1,'#0d1013');ctx.fillStyle=g;
+   ctx.beginPath();ctx.moveTo(cx-3,0);ctx.lineTo(cx+3,0);ctx.lineTo(cx+6,vh);ctx.lineTo(cx-6,vh);ctx.fill()}
+  ctx.fillStyle='#111518';ctx.fillRect(0,0,W,Math.max(6,vh*.015));                       // overhead frame
+  // glareshield: rounded top edge with a thin highlight where the sun catches it
+  gr=ctx.createLinearGradient(0,vh-60,0,vh);gr.addColorStop(0,'#2a3036');gr.addColorStop(.25,'#1a1e22');gr.addColorStop(1,'#0e1114');ctx.fillStyle=gr;
   ctx.beginPath();ctx.moveTo(0,vh);ctx.lineTo(0,vh-24);ctx.quadraticCurveTo(W/2,vh-58,W,vh-24);ctx.lineTo(W,vh);ctx.fill();
+  ctx.strokeStyle='rgba(200,210,220,.18)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(0,vh-24);ctx.quadraticCurveTo(W/2,vh-58,W,vh-24);ctx.stroke();
   const g=ctx.createLinearGradient(0,vh,0,H);g.addColorStop(0,'#262c32');g.addColorStop(1,'#171b1f');ctx.fillStyle=g;ctx.fillRect(0,vh,W,H-vh);
   if(TOUCH){const l=tLay();pfd(l.x,l.y,l.z,true);if(l.mw>96)miniEng(l.mx,l.y,l.mw,l.z+23);return}
   const ph=H-vh,narrow=W<700,z=Math.max(110,Math.min(ph-24,300,(W-(narrow?200:430))/1.52));
@@ -588,7 +669,7 @@ function miniEng(x,y,w,h){
 }
 // rudder trim: needle = trim, tick = what cancels the running engine's yaw right now
 function rudderBar(x,y,w){
-  const s=st,c=x+w/2,need=clamp(1.4*s.thr/2,-1,1);
+  const s=st,c=x+w/2,need=s.rudNeed;
   ctx.fillStyle='#9fb0bf';ctx.font='12px "Noto Sans KR",sans-serif';ctx.textAlign='left';ctx.fillText('방향타 트림',x,y-8);
   ctx.fillStyle='#2a2f35';ctx.fillRect(x,y,w,6);ctx.fillStyle='#cfd6dc';ctx.fillRect(c-1,y-3,2,12);
   ctx.fillStyle='#7dff9a';ctx.fillRect(c+need*w/2-1,y-4,2,14);
@@ -612,7 +693,7 @@ function hud(){
   set('hSpd',Math.round(s.V*1.944)+' kt');set('hAlt',Math.round(s.h*3.281)+' ft');set('hVs',Math.round(vs)+' fpm');
   $('hVs').style.color=s.h<60&&vs>700?'#ff5a4e':'';
   set('hPit',(s.th/DEG).toFixed(1)+'°');set('hBank',(s.phi/DEG).toFixed(0)+'°');set('hThr',Math.round(s.thr*100)+' % (레버 '+Math.round(s.cmd*100)+')');
-  const rn=Math.round(s.rud*100),need=Math.round(70*s.thr);set('hRud',(rn>0?'오른쪽 ':rn<0?'왼쪽 ':'')+Math.abs(rn)+(Math.abs(rn-need)>8?(rn<need?' → 오른쪽 필요':' → 왼쪽 필요'):' ✓'));
+  const rn=Math.round(s.rud*100),need=Math.round(s.rudNeed*100);set('hRud',(rn>0?'오른쪽 ':rn<0?'왼쪽 ':'')+Math.abs(rn)+(Math.abs(rn-need)>8?(rn<need?' → 오른쪽 필요':' → 왼쪽 필요'):' ✓'));
   set('hDist',s.s<0?(-s.s/1000).toFixed(2)+' km':s.s<=RWY?'활주로 위':'활주로 지남');
   set('hLat',Math.abs(s.l)<2?'중앙':Math.round(Math.abs(s.l))+' m '+(s.l>0?'오른쪽':'왼쪽'));
   const blink=(s.t*4|0)%2;
@@ -706,7 +787,7 @@ $('bResume').onclick=()=>setPause(false);$('bPause').onclick=()=>setPause(!pause
 $('bHome').onclick=()=>{$('result').classList.remove('on');$('intro').classList.add('on')};
 $('bView').onclick=()=>setView((view+1)%3);$('bMute').onclick=toggleMute;
 $('bSilence').onclick=()=>{let n=30;$('silenceOv').classList.add('on');$('silenceT').textContent=n;const iv=setInterval(()=>{n--;$('silenceT').textContent=n;if(n<=0){clearInterval(iv);$('silenceOv').classList.remove('on')}},1000)};
-const km={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',KeyQ:'yawL',KeyE:'yawR',KeyX:'thrUp',KeyZ:'thrDn'};
+const km={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',KeyQ:'yawL',KeyE:'yawR',KeyX:'thrUp',KeyZ:'thrDn',KeyT:'trimUp',KeyG:'trimDn'};
 addEventListener('keydown',e=>{if(km[e.code]){keys[km[e.code]]=1;e.preventDefault()}
   if(e.code==='KeyP'||e.code==='Escape')setPause(!paused);
   if(e.code==='KeyV')setView((view+1)%3);
