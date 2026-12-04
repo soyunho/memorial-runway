@@ -113,14 +113,14 @@ body.touch .kb,body:not(.touch) .tc{display:none}
   <p class="date">2024년 12월 29일 · 무안국제공항</p>
   <h1>희생자 179명을 기억합니다</h1>
   <p>이 체험은 그날의 사고를 그대로 재현하지 않습니다. 활주로 끝에 콘크리트 둔덕이 없었다면 어땠을지 생각해 보기 위해 만든 가상 착륙입니다.</p>
-  <p><b>상황</b> · 가상의 여객기가 조류 충돌로 엔진 하나를 잃었습니다. 남은 추력이 약하고 랜딩기어와 플랩을 쓸 수 없습니다. 바퀴 없이 동체로 활주로 19에 내려야 합니다.</p>
+  <p><b>상황</b> · 가상의 여객기가 활주로 19에 접근하던 중 몇 초 뒤 새 떼와 부딪힙니다. 왼쪽 엔진이 멈추고, 랜딩기어와 플랩도 쓸 수 없습니다. 바퀴 없이 동체로 내려야 합니다.</p>
   <p><b>날씨</b> · 사고 당일과 같은 겨울 아침 9시 무렵입니다. 하늘은 맑고 바람은 거의 없으며(약 1 m/s), 해가 남동쪽 낮은 곳(왼쪽 앞)에 떠 있습니다.</p>
   <p><b>목표</b> · 활주로 위에, 날개를 수평으로, 분당 700피트(fpm) 이하로 부드럽게 동체착륙하세요. 이 활주로 끝에는 둔덕이 없습니다.</p>
   <ul class="k mute">
     <li class="kb"><kbd>↑</kbd> <kbd>↓</kbd> 기수, <kbd>←</kbd> <kbd>→</kbd> 기울여 선회, <kbd>Q</kbd> <kbd>E</kbd> 방향타, <kbd>Z</kbd> <kbd>X</kbd> 추력, <kbd>T</kbd> <kbd>G</kbd> 기수 트림.</li>
     <li>실제 비행기처럼 움직입니다. 조종간을 놓으면 비행기는 트림이 맞춰 둔 자세로 돌아가고, 기울인 날개는 저절로 펴지지 않습니다. 오래 기수를 든 채로 가려면 기수 트림을 쓰세요.</li>
     <li class="tc">왼쪽 아래 조종간을 끌어 위아래로 기수, 좌우로 선회합니다. 오른쪽 아래 버튼은 추력과 방향타 트림입니다. 세로 화면을 권장합니다.</li>
-    <li>오른쪽 엔진만 돌기 때문에 기수가 왼쪽으로 돌아가려 합니다. <span class="kb"><kbd>E</kbd></span><span class="tc">「방향타 ▶」</span>로 방향타 트림을 오른쪽에 맞춰 두세요(계기판의 초록 눈금). 추력을 바꾸면 필요한 트림도 바뀝니다.</li>
+    <li>충돌 순간 기체가 크게 흔들립니다. 놀라지 말고 날개를 수평으로 지키세요. 그 뒤로는 오른쪽 엔진만 돌기 때문에 추력을 올려야 하고, 기수가 왼쪽으로 돌아가려 합니다. <span class="kb"><kbd>E</kbd></span><span class="tc">「방향타 ▶」</span>로 방향타 트림을 오른쪽에 맞춰 두세요(계기판의 초록 눈금). 추력을 바꾸면 필요한 트림도 바뀝니다.</li>
     <li>관제탑과의 무선 교신이 자막과 음성으로 나옵니다. 호출부호는 가상입니다.</li>
     <li>활주로 왼쪽 등 4개(PAPI)가 흰색 2개·빨간색 2개면 정상 경로입니다. 초록 원은 비행기가 실제로 향하는 곳입니다.</li>
     <li>계기판 아래 분홍 마름모는 활주로 중심선 쪽을 가리킵니다. 처음에는 중심선 오른쪽에서 시작하니 살짝 왼쪽으로 맞춰 들어가세요.</li>
@@ -150,7 +150,7 @@ const $=id=>document.getElementById(id);
 if(!window.THREE){$('bStart').disabled=true;$('loadErr').hidden=false}else main();
 
 function main(){
-// 737-800 class: about 65 t at landing weight, wing area 124.6 m²; TMAX is what the one damaged-but-running engine can still give.
+// 737-800 class: about 65 t at landing weight, wing area 124.6 m²; TMAX is the most one engine gives at this speed and height.
 const G=9.81,M=65000,S=124.6,RHO=1.2,TMAX=70000,DEG=Math.PI/180;
 const RWY=2800,HW=22.5,BERM=RWY+264,START_S=-7000,AIM=300,MAX_VS=3.6,HDG0=190;
 const MU_RWY=0.14,MU_GRASS=0.45;
@@ -388,6 +388,38 @@ const SPK=240,spkPos=new Float32Array(SPK*3).fill(-9999),spkV=new Float32Array(S
 const spkGeo=new THREE.BufferGeometry();spkGeo.setAttribute('position',new THREE.BufferAttribute(spkPos,3));
 scene.add(new THREE.Points(spkGeo,new THREE.PointsMaterial({color:0xffb050,size:3*PR,sizeAttenuation:false,map:glow,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending})));
 
+// flock of birds on the approach path: dark silhouettes, wings flapping. Until the strike the flock is kept centred on
+// where the cockpit will be at STRIKE_T, so it always meets the airplane; afterwards it stays put in the sky.
+const birdMat=new THREE.MeshBasicMaterial({color:0x1d1f22,side:THREE.DoubleSide});
+// right wing outline (x out, z forward), fanned from the shoulder: rounded leading edge, swept pointed tip
+const fan=pts=>{const a=[];for(let i=0;i<pts.length-1;i++)a.push(0,0,0,pts[i][0],0,pts[i][1],pts[i+1][0],0,pts[i+1][1]);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(a,3));return g};
+const wingGeo=fan([[0,.09],[.16,.12],[.34,.1],[.52,.03],[.7,-.1],[.46,-.08],[.3,-.13],[.14,-.12],[0,-.1]]);
+const tailGeo=fan([[0,-.2],[.07,-.36],[0,-.33],[-.07,-.36],[0,-.2]]);
+const bodyGeo=new THREE.SphereGeometry(1,10,6);bodyGeo.scale(.065,.055,.24);
+const birds=Array.from({length:46},(_,i)=>{const g=new THREE.Group(),wl=new THREE.Mesh(wingGeo,birdMat),wr=new THREE.Mesh(wingGeo,birdMat);
+  wl.scale.x=-1;g.add(new THREE.Mesh(bodyGeo,birdMat),new THREE.Mesh(tailGeo,birdMat),wl,wr);g.visible=false;scene.add(g);
+  return{g,wl,wr,hit:i<5,off:new THREE.Vector3(),vel:new THREE.Vector3(),ph:0,f:0}});
+const flockC=new THREE.Vector3();
+function birdsReset(){birds.forEach(b=>{b.g.visible=true;b.gone=false;b.ph=rnd(0,7);b.f=rnd(3.5,5.5);
+  // five fly straight into the windscreen line, the rest are spread around it
+  if(b.hit)b.off.set(rnd(-1.5,1.5),rnd(-.8,1.2),rnd(-1,1));else b.off.set(rnd(-28,28),rnd(-9,11),rnd(-60,25));
+  b.vel.set(rnd(6,11),rnd(-.5,1),rnd(-3,3));b.g.scale.setScalar(rnd(.9,1.3))})}
+function birdsTick(s){
+  if(!birds[0].g.parent)return;
+  if(!s.struck){// where the pilot's eye will be at the strike: cockpit now plus the present velocity
+    const tau=STRIKE_T-s.t;flockC.copy(ac.localToWorld(tmpV.set(-0.45,3.45,-17.3))).add(tmpV.set(s.dl,s.dh,-s.ds).multiplyScalar(tau))}
+  const k=s.t-STRIKE_T,tt=performance.now()/1000;
+  for(const b of birds){if(b.gone)continue;
+    b.g.position.copy(flockC).add(b.off).addScaledVector(b.vel,k);
+    // after the strike the survivors scatter
+    if(k>0)b.g.position.y+=k*k*(b.off.y>0?1.5:-1);
+    const d=b.g.position.distanceTo(ac.position);
+    if((b.hit&&k>-.03)||d<19||k>9){b.gone=true;b.g.visible=false;continue}
+    b.g.lookAt(tmpV.copy(b.g.position).add(b.vel));
+    const a=Math.sin(tt*b.f*6.283+b.ph)*.75;b.wl.rotation.z=-a;b.wr.rotation.z=a}
+}
+
 // ---------- simulation ----------
 // ---------- flight model: 6-DOF rigid body ----------
 // Body axes x forward, y right, z down; world axes s (along runway 19), l (right), down = -h.
@@ -401,18 +433,42 @@ function CL(a){const as=14*DEG;return a<=as?0.3+5.5*a:Math.max(0.5,0.3+5.5*as-4*
 const dcm=(ph,th,ps)=>{const cf=Math.cos(ph),sf=Math.sin(ph),ct=Math.cos(th),stt=Math.sin(th),cp=Math.cos(ps),sp=Math.sin(ps);
   return[[ct*cp,sf*stt*cp-cf*sp,cf*stt*cp+sf*sp],[ct*sp,sf*stt*sp+cf*cp,cf*stt*sp-sf*cp],[-stt,sf*ct,cf*ct]]};
 const geF=h=>h<34?1+0.12*(1-Math.max(0,h)/34)**2:1;
+// The approach starts on two good engines; a few seconds in, the airplane flies through a flock of birds and the
+// left engine surges and quits. thr is the lever of each engine; e1 is what the struck engine still gives (1 -> 0).
+const STRIKE_T=5.5,SURGE=[0,.55,1.15,1.8,2.5];
 function reset(){
-  const V=88,gam=-3*DEG,psi=-1*DEG,q=0.5*RHO*V*V,thr=0.36,T=thr*TMAX;
+  const V=88,gam=-3*DEG,psi=-1*DEG,q=0.5*RHO*V*V,thr=0.18,T=2*thr*TMAX;
   const a0=(M*G*Math.cos(gam)/(q*S)-0.3)/5.5;                         // trimmed angle of attack
   const trim=(CM_A*a0-T*ENG_Z/(q*S*CBAR))/TRIMC;                        // pitch trim that holds it
-  const rud=T*ENG_Y/(RUDN*q*S*B);                                       // rudder trim that cancels the engine
   st={s:START_S,l:140,h:Math.tan(3*DEG)*(AIM-START_S),V,gam,psi,th:gam+a0,phi:0,p:0,q:0,r:0,
       vs_:V*Math.cos(gam)*Math.cos(psi),vl:V*Math.cos(gam)*Math.sin(psi),vd:-V*Math.sin(gam),
-      el:0,ail:0,trim,thr,cmd:thr,rud,rudNeed:rud,alpha:a0,beta:0,nz:1,phase:'air',
+      el:0,ail:0,trim,thr,cmd:thr,rud:0,rudNeed:0,alpha:a0,beta:0,nz:1,phase:'air',
+      e1:1,struck:false,surgeI:0,shakeT:0,shakeA:0,splats:[],
       trail:[],td:null,bermV:null,calls:new Set(),stall:false,t:0,ds:0,dl:0,dh:0,sinkT:0,emit:0};
   st.ds=st.vs_;st.dl=st.vl;st.dh=-st.vd;
   for(const p of puffs){p.life=0;p.sp.visible=false}spkPos.fill(-9999);
-  radioReset();
+  birdsReset();radioReset();
+}
+// one jolt of the airframe: body-rate kick plus camera shake
+function jolt(s,p,q,r,shake,dur){s.p+=p;s.q+=q;s.r+=r;s.shakeA=Math.max(s.shakeT>0?s.shakeA:0,shake);s.shakeT=Math.max(s.shakeT,dur)}
+function strikeTick(s,dt){
+  if(!s.struck&&s.t>=STRIKE_T-1.6&&!s.calls.has('birds')){s.calls.add('birds');callout('새 떼!')}
+  if(!s.struck&&s.t>=STRIKE_T){s.struck=true;s.strikeAt=s.t;
+    jolt(s,rnd(-.07,-.04),-.025,-.012,.045,1.4);
+    s.splats=Array.from({length:9},(_,i)=>({x:rnd(.12,.88),y:rnd(.12,.75),r:rnd(.012,.03)*(i<3?1.8:1),a:rnd(0,7),n:4+(Math.random()*5|0)}));
+    sfx('thumps');sfx('chime');callout('버드 스트라이크!')}
+  if(!s.struck)return;
+  const k=s.t-s.strikeAt;
+  // compressor surges: a bang, a flame at the tail pipe, the thrust drops and half comes back, weaker each time
+  while(s.surgeI<SURGE.length&&k>=SURGE[s.surgeI]+.12){const i=s.surgeI++;
+    jolt(s,rnd(-.03,.01),-.008,-.02*(1-i/6),.022,.45);sfx('bang');s.flameT=.35;
+    if(i===SURGE.length-1)setTimeout(()=>{if(st===s&&s.phase==='air'){callout('1번 엔진 정지');sfx('chime')}},700)}
+  const base=clamp(1-k/2.9,0,1),dip=SURGE.some(x=>k>=x+.12&&k<x+.4);
+  s.e1+=((dip?base*.15:base*.8)-s.e1)*Math.min(1,(dip?18:4)*dt);
+  if(k>3.2)s.e1=Math.max(0,s.e1-dt);
+  // with the assist on, the "pilot" pushes the good engine up two seconds after the strike, like the memory items
+  if(assist&&k>2&&!s.autoThr){s.autoThr=true;if(s.cmd<.36){s.cmd=.36;callout('추력 증가 (조종 보조)')}}
+  if(s.flameT>0)s.flameT-=dt;
 }
 // light, calm-morning gusts (smooth sums of sines with fixed phases)
 const gust=(t,a,b,c)=>a*Math.sin(.37*t+b)+a*.6*Math.sin(1.13*t+c)+a*.35*Math.sin(2.9*t+b+c);
@@ -442,18 +498,18 @@ function flyStep(dt){
   const R=dcm(s.phi,s.th,s.psi),va=[s.vs_-ws,s.vl-wl,s.vd-wv];
   const u=R[0][0]*va[0]+R[1][0]*va[1]+R[2][0]*va[2],v=R[0][1]*va[0]+R[1][1]*va[1]+R[2][1]*va[2],w=R[0][2]*va[0]+R[1][2]*va[1]+R[2][2]*va[2];
   const V=Math.max(30,Math.hypot(u,v,w)),al=Math.atan2(w,u),be=Math.asin(clamp(v/V,-1,1));
-  const qd=0.5*RHO*V*V,qS=qd*S,ge=geF(s.h),T=s.thr*TMAX;
+  const qd=0.5*RHO*V*V,qS=qd*S,ge=geF(s.h),T1=s.e1*s.thr*TMAX,T2=s.thr*TMAX,T=T1+T2;
   const ph=s.p*B/(2*V),qh=s.q*CBAR/(2*V),rh=s.r*B/(2*V);
   // forces
   const cl=CL(al)*ge,cd=0.03+0.06*cl*cl/ge+0.5*be*be,cy=-0.8*be;
   const L=qS*cl,D=qS*cd;
   const fx=L*Math.sin(al)-D*Math.cos(al)+T,fy=qS*cy,fz=-L*Math.cos(al)-D*Math.sin(al);
-  // moments: stability, damping, controls, the one running engine (right side, below the wing), ground-effect nose-down
+  // moments: stability, damping, controls, the two engines (below the wing; any thrust difference yaws the nose), ground-effect nose-down
   const as=14*DEG,stallX=Math.max(0,al-as);
   const Cl=-0.12*be-0.45*ph+0.12*rh+AIL*s.ail+0.003*s.rud+gust(s.t*1.7,.0005,6,7)*lowF+(stallX?0.01*Math.sin(s.t*2.3):0);
   const Cm=-CM_A*al-20*qh+ELEV*s.el+TRIMC*s.trim-(ge-1)*0.35-1.2*stallX;
   const Cn=0.12*be-0.15*rh-0.03*ph+RUDN*s.rud-0.004*s.ail;
-  const Lm=Cl*qS*B,Mm=Cm*qS*CBAR+T*ENG_Z,Nm=Cn*qS*B-T*ENG_Y;
+  const Lm=Cl*qS*B,Mm=Cm*qS*CBAR+T*ENG_Z,Nm=Cn*qS*B-(T2-T1)*ENG_Y;
   s.p+=(Lm-(IZZ-IYY)*s.q*s.r)/IXX*dt;s.q+=(Mm-(IXX-IZZ)*s.p*s.r)/IYY*dt;s.r+=(Nm-(IYY-IXX)*s.p*s.q)/IZZ*dt;
   // attitude from body rates
   const sf=Math.sin(s.phi),cf=Math.cos(s.phi),tt=Math.tan(s.th),ct=Math.cos(s.th);
@@ -464,14 +520,14 @@ function flyStep(dt){
   s.s+=s.vs_*dt;s.l+=s.vl*dt;s.h-=s.vd*dt;
   s.ds=s.vs_;s.dl=s.vl;s.dh=-s.vd;s.V=V;s.alpha=al;s.beta=be;s.nz=-fz/(M*G);
   s.gam=Math.atan2(s.dh,Math.hypot(s.ds,s.dl));s.stall=al>as;
-  s.rudNeed=clamp(T*ENG_Y/(RUDN*qS*B),-1,1);
+  s.rudNeed=clamp((T2-T1)*ENG_Y/(RUDN*qS*B),-1,1);
 }
 const onRunway=s=>s.s>=-60&&s.s<=RWY&&Math.abs(s.l)<=HW;
 
 function step(dt){
-  const s=st;s.t+=dt;
+  const s=st;s.t+=dt;if(s.shakeT>0)s.shakeT-=dt;
   if(s.phase==='air'){
-    flyStep(dt);
+    strikeTick(s,dt);flyStep(dt);
     const ft=s.h*3.281,vs=-s.dh*196.85;
     for(const c of[100,50,40,30,20,10])if(ft<c&&!s.calls.has(c)&&s.s>-2500){s.calls.add(c);callout(String(c));say(c===100?'one hundred':({50:'fifty',40:'forty',30:'thirty',20:'twenty',10:'ten'})[c])}
     s.sinkT-=dt;if(ft<1000&&ft>50&&vs>1300&&s.sinkT<=0){s.sinkT=4;say('sink rate')}
@@ -529,7 +585,9 @@ const tmpV=new THREE.Vector3();
 function fx(dt){
   const s=st;s.emit-=dt;
   if(s.emit<=0&&(s.phase==='air'||s.phase==='slide')){s.emit=0.05;
-    if(s.phase==='air')puff(ac.localToWorld(tmpV.set(-5.0,.8,.4)),0x6a6a70,2.8,10,new THREE.Vector3(-2,0.6,0));
+    if(s.phase==='air'&&s.struck){// the struck left engine: flame tongues while it surges, then a grey trail
+      if(s.flameT>0)for(let i=0;i<3;i++)puff(ac.localToWorld(tmpV.set(-5.0,.8,.4+i*1.5)),i?0xff8a30:0xffd070,.35,4+i*2,new THREE.Vector3(rnd(-1,1),rnd(0,1),0));
+      puff(ac.localToWorld(tmpV.set(-5.0,.8,.4)),0x6a6a70,2.8,s.e1>.05?14:10,new THREE.Vector3(-2,0.6,0))}
     else if(s.V>3&&!onRunway(s))for(let i=0;i<2;i++)puff(ac.localToWorld(tmpV.set(rnd(-6,6),0.5,rnd(-15,10))),0x8a7556,1.8,14,new THREE.Vector3(rnd(-2,2),rnd(1,3),0))}
   if(s.phase==='slide'&&s.V>3&&onRunway(s))for(let i=0;i<8;i++){const k=spkI++%SPK,p=ac.localToWorld(tmpV.set(rnd(-6,6),0.2,rnd(-14,6)));
     spkPos[k*3]=p.x;spkPos[k*3+1]=p.y;spkPos[k*3+2]=p.z;const fw=s.V*rnd(.3,.7);spkV[k*3]=Math.sin(s.psi)*fw+rnd(-4,4);spkV[k*3+1]=rnd(1,5);spkV[k*3+2]=-Math.cos(s.psi)*fw+rnd(-4,4);spkL[k]=rnd(.3,.7)}
@@ -547,7 +605,7 @@ function tLay(){const vh=vhOf(),ph=H-vh;
 function stickSize(){if(H<=W)return clamp(H*.32,96,132);const l=tLay();return clamp(H-(l.y+l.z+23)-26,100,140)}
 function render(){
   const s=st;
-  ac.position.copy(wp(s.s,s.l,s.h));ac.rotation.set(s.th,-s.psi,-s.phi);ac.updateMatrixWorld();
+  ac.position.copy(wp(s.s,s.l,s.h));ac.rotation.set(s.th,-s.psi,-s.phi);ac.updateMatrixWorld();birdsTick(s);
   berm.visible=BERM-s.s<2600;
   shadow.position.copy(wp(s.s,s.l,0.26));shadow.rotation.y=-s.psi;shadow.material.opacity=clamp(1-s.h/12,0,1)*.45;
   sun.target.position.copy(ac.position);sun.position.copy(ac.position).addScaledVector(SUN_DIR,1200);
@@ -559,6 +617,8 @@ function render(){
   const eS=s.s+17*Math.cos(s.th),eH=s.h+3.4+17*Math.sin(s.th),ang=Math.atan2(eH-1,300-eS)/DEG,pc=papi.geometry.attributes.color;
   PAPI_T.forEach((t,i)=>{const w=ang>t;pc.setXYZ(i,1,w?1:0.15,w?1:0.12)});pc.needsUpdate=true;papi.visible=eS<300;
   let shake=0;if(s.phase==='slide'&&s.V>3)shake=Math.min(0.012,s.V*0.00018);if(s.phase==='air'&&s.stall)shake=0.006;
+  if(s.shakeT>0&&running&&!paused)shake=Math.max(shake,s.shakeA*Math.min(1,s.shakeT/.6));          // bird strike and engine surges
+  else if(s.struck&&s.e1>.02&&s.phase==='air')shake=Math.max(shake,.003);                         // the dying engine rumbles through the airframe
   if(view===0){
     model.visible=false;
     cam.position.copy(ac.localToWorld(tmpV.set(-0.45,3.45,-17.3)));cam.quaternion.copy(ac.quaternion);
@@ -568,7 +628,7 @@ function render(){
     model.visible=true;renderer.setViewport(0,0,W,H);renderer.setScissorTest(false);cam.aspect=W/H;
     const tgt=ac.position.clone().add(tmpV.set(0,2,0));
     if(view===1){const f=new THREE.Vector3(Math.sin(s.psi),0,-Math.cos(s.psi));const want=tgt.clone().addScaledVector(f,-70).add(new THREE.Vector3(0,14,0));
-      cam.position.lerp(want,cam.position.distanceTo(want)>300?1:0.12);cam.fov=55;cam.lookAt(tgt.clone().addScaledVector(f,25))}
+      cam.position.lerp(want,cam.position.distanceTo(want)>300?1:0.12);cam.fov=55;cam.lookAt(tgt.clone().addScaledVector(f,25));if(shake)cam.rotateZ(rnd(-shake,shake)*1.5)}
     else{cam.position.copy(wp(clamp(s.s+450,-6500,3400),-240,10));const d=cam.position.distanceTo(tgt);cam.fov=clamp(2*Math.atan(40/d)/DEG,3,50);cam.lookAt(tgt)}
   }
   cam.updateProjectionMatrix();sky.position.copy(cam.position);
@@ -601,6 +661,15 @@ function cockpit(){
   // windscreen glass: faint sky reflection and a soft vignette toward the frame
   let gr=ctx.createLinearGradient(0,0,W*.6,vh);gr.addColorStop(0,'rgba(255,255,255,.05)');gr.addColorStop(.45,'rgba(255,255,255,0)');gr.addColorStop(.62,'rgba(255,255,255,.035)');gr.addColorStop(.7,'rgba(255,255,255,0)');ctx.fillStyle=gr;ctx.fillRect(0,0,W,vh);
   gr=ctx.createRadialGradient(W/2,vh*.45,Math.min(W,vh)*.35,W/2,vh*.45,Math.max(W,vh)*.75);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,.35)');ctx.fillStyle=gr;ctx.fillRect(0,0,W,vh);
+  // bird-strike marks on the glass: grey smudges with streaks blown up and outward by the airflow
+  if(s.splats.length){ctx.save();const u=Math.min(W,vh);
+    for(const p of s.splats){const x=p.x*W,y=p.y*vh,r=p.r*u*.55;
+      ctx.strokeStyle='rgba(95,92,86,.28)';ctx.lineCap='round';
+      for(let j=0;j<p.n;j++){const a=-Math.PI/2+(x-W/2)/W*1.2+Math.sin(p.a+j*2.1)*.5,l=r*(1.4+((j*37+p.a*10)%10)/6);
+        ctx.lineWidth=Math.max(1,r*.12);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);ctx.stroke()}
+      const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(70,68,62,.55)');g.addColorStop(.6,'rgba(95,92,86,.3)');g.addColorStop(1,'rgba(110,108,100,0)');
+      ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(x,y,r,r*.8,p.a,0,7);ctx.fill()}
+    ctx.restore()}
   // frame: side pillars and the centre post between the two front windows (seen from the left seat, right of centre)
   const pil=(x0,x1,x2,x3)=>{const g=ctx.createLinearGradient(Math.min(x0,x3),0,Math.max(x1,x2),0);g.addColorStop(0,'#0c0f12');g.addColorStop(.7,'#1d2226');g.addColorStop(1,'#2b3137');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(x0,0);ctx.lineTo(x1,0);ctx.lineTo(x2,vh);ctx.lineTo(x3,vh);ctx.fill()};
   pil(0,W*.07,W*.025,0);pil(W,W*.93,W*.975,W);
@@ -662,21 +731,24 @@ function pfd(x,y,z,compact){
 function engines(x,y,w,h){
   const s=st;ctx.fillStyle='#000';ctx.fillRect(x,y,w,h);
   const r=Math.min(w/5,h/4.2),gy=y+r+14;
-  [[0,'엔진 1'],[s.thr,'엔진 2']].forEach(([v,n],i)=>{const gx=x+w*(i?.72:.28);
+  const e1=engState(s);
+  [[s.thr*s.e1,'엔진 1'],[s.thr,'엔진 2']].forEach(([v,n],i)=>{const gx=x+w*(i?.72:.28),col=i?'#e8f0f6':e1.col;
     ctx.strokeStyle='#444';ctx.lineWidth=4;ctx.beginPath();ctx.arc(gx,gy,r,Math.PI*.75,Math.PI*2.25);ctx.stroke();
-    ctx.strokeStyle=i?'#e8f0f6':'#ff3b30';ctx.beginPath();ctx.arc(gx,gy,r,Math.PI*.75,Math.PI*(.75+1.5*v)+.001);ctx.stroke();
-    if(i){const a=Math.PI*(.75+1.5*s.cmd);ctx.strokeStyle='#4fd1ff';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(gx+Math.cos(a)*(r-7),gy+Math.sin(a)*(r-7));ctx.lineTo(gx+Math.cos(a)*(r+7),gy+Math.sin(a)*(r+7));ctx.stroke()}
-    ctx.fillStyle=i?'#fff':'#ff3b30';ctx.font='700 14px "Noto Sans KR",sans-serif';ctx.textAlign='center';ctx.fillText(i?Math.round(v*100)+'%':'고장',gx,gy+5);
+    ctx.strokeStyle=col;ctx.beginPath();ctx.arc(gx,gy,r,Math.PI*.75,Math.PI*(.75+1.5*v)+.001);ctx.stroke();
+    {const a=Math.PI*(.75+1.5*s.cmd);ctx.strokeStyle='#4fd1ff';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(gx+Math.cos(a)*(r-7),gy+Math.sin(a)*(r-7));ctx.lineTo(gx+Math.cos(a)*(r+7),gy+Math.sin(a)*(r+7));ctx.stroke()}
+    ctx.fillStyle=i?'#fff':e1.col;ctx.font='700 14px "Noto Sans KR",sans-serif';ctx.textAlign='center';ctx.fillText(i||!e1.txt?Math.round(v*100)+'%':e1.txt,gx,gy+5);
     ctx.fillStyle='#9fb0bf';ctx.font='12px "Noto Sans KR",sans-serif';ctx.fillText(n,gx,gy+r+16)});
   const ly=gy+r+40;ctx.textAlign='left';ctx.font='12px "Noto Sans KR",sans-serif';
   if(ly+30<y+h){ctx.fillStyle='#9fb0bf';ctx.fillText('랜딩기어',x+12,ly);for(let i=0;i<3;i++){ctx.fillStyle='#5a1512';ctx.fillRect(x+80+i*30,ly-12,24,16);ctx.fillStyle='#ff5a4e';ctx.fillText('✕',x+88+i*30,ly)}
     ctx.fillStyle='#ff5a4e';ctx.fillText('작동 불가',x+80,ly+20);ctx.fillStyle='#9fb0bf';ctx.fillText('플랩  0',x+12,ly+42)}
   rudderBar(x+12,y+h-18,w-24);
 }
+// left engine status: normal before the strike, amber while it surges, red once it has quit
+const engState=s=>!s.struck?{col:'#e8f0f6',txt:''}:s.e1>.05?{col:'#ffb020',txt:'서지'}:{col:'#ff3b30',txt:'고장'};
 // compact engine + trim box for phones
 function miniEng(x,y,w,h){
   const s=st,f='"Noto Sans KR",sans-serif';ctx.fillStyle='#000';ctx.fillRect(x,y,w,h);ctx.textAlign='left';
-  ctx.font='700 12px '+f;ctx.fillStyle='#ff3b30';ctx.fillText('엔진 1 고장',x+8,y+18);
+  const e1=engState(s);ctx.font='700 12px '+f;ctx.fillStyle=e1.col;ctx.fillText('엔진 1 '+(e1.txt||Math.round(s.thr*s.e1*100)+'%'),x+8,y+18);
   ctx.font='12px '+f;ctx.fillStyle='#9fb0bf';ctx.fillText('엔진 2 추력',x+8,y+38);
   ctx.font='700 13px '+f;ctx.fillStyle='#fff';ctx.textAlign='right';ctx.fillText(Math.round(s.thr*100)+'%',x+w-8,y+38);ctx.textAlign='left';
   const bw=w-16;ctx.fillStyle='#2a2f35';ctx.fillRect(x+8,y+45,bw,8);ctx.fillStyle='#e8f0f6';ctx.fillRect(x+8,y+45,bw*s.thr,8);
@@ -716,7 +788,9 @@ function hud(){
   set('hLat',Math.abs(s.l)<2?'중앙':Math.round(Math.abs(s.l))+' m '+(s.l>0?'오른쪽':'왼쪽'));
   const blink=(s.t*4|0)%2;
   if(TOUCH){const wt=(view===0?vhOf()-40:Math.round(H*.55))+'px';if($('warn').style.top!==wt)$('warn').style.top=wt}
-  $('warn').textContent=s.phase!=='air'||!blink?'':s.stall?'실속 경고 — 기수를 내리세요':s.h<60&&vs>700?'강하율이 큽니다':s.h<20&&Math.abs(s.phi)>8*DEG?'날개를 수평으로':'';
+  $('warn').textContent=s.phase!=='air'||!blink?'':s.stall?'실속 경고 — 기수를 내리세요':s.h<60&&vs>700?'강하율이 큽니다':s.h<20&&Math.abs(s.phi)>8*DEG?'날개를 수평으로'
+    :s.struck&&s.t-s.strikeAt<12&&s.cmd<.3?'1번 엔진 고장 — 추력을 올리세요'
+    :s.struck&&s.t-s.strikeAt<12&&Math.abs(s.rud-s.rudNeed)>.25?'1번 엔진 고장 — 방향타로 기수를 잡으세요':'';
 }
 
 // ---------- sound ----------
@@ -733,6 +807,7 @@ function initAudio(){
   aud.scrape=chain(noise(),[filt('highpass',1700)]);
   aud.grass=chain(noise(),[filt('lowpass',260)]);
   const sh=AC.createOscillator();sh.type='square';sh.frequency.value=28;sh.start();aud.shaker=chain(sh,[filt('lowpass',400)]);
+  aud.nb=nb;aud.filt=filt;
   // recorded loops, if the artifact ships them in sounds/; each one replaces its synthesized stand-in once decoded
   // engine.mp3: public-domain A319 cabin recording (archive.org, airplane_inflight_audio_recordings); 20–110 s is a steady stretch with no passenger noise
   const LOOP={engine:[20,110]};
@@ -740,16 +815,30 @@ function initAudio(){
     const src=AC.createBufferSource();src.buffer=buf;src.loop=true;const [a,e]=LOOP[k]&&buf.duration>LOOP[k][1]?LOOP[k]:[0,buf.duration];src.loopStart=a;src.loopEnd=e;
     const g=AC.createGain();g.gain.value=0;src.connect(g);g.connect(AC.destination);src.start(0,a+Math.random()*(e-a));aud['rec_'+k]={g,src}}).catch(()=>{});
 }
+// one-shot sounds: bird thumps on the nose, compressor-surge bangs, the master-caution chime
+function burst(at,dur,f,type,vol,boom){const t0=AC.currentTime+at,n=AC.createBufferSource();n.buffer=aud.nb;
+  const fl=aud.filt(type,f),g=AC.createGain();g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(vol,t0+.004);g.gain.exponentialRampToValueAtTime(.001,t0+dur);
+  n.connect(fl);fl.connect(g);g.connect(AC.destination);n.start(t0,Math.random());n.stop(t0+dur+.05);
+  if(boom){const o=AC.createOscillator(),og=AC.createGain();o.frequency.setValueAtTime(boom,t0);o.frequency.exponentialRampToValueAtTime(boom*.35,t0+dur);
+    og.gain.setValueAtTime(vol*.9,t0);og.gain.exponentialRampToValueAtTime(.001,t0+dur);o.connect(og);og.connect(AC.destination);o.start(t0);o.stop(t0+dur+.05)}}
+function sfx(k){
+  if(!AC||muted)return;
+  if(k==='thumps')for(let i=0;i<7;i++)burst(i*rnd(.04,.09),rnd(.08,.16),rnd(180,420),'lowpass',rnd(.35,.6),rnd(70,110));
+  if(k==='bang'){burst(0,.55,700,'lowpass',.85,55);burst(.02,.25,2400,'bandpass',.25)}
+  if(k==='chime')for(let i=0;i<3;i++){const t0=AC.currentTime+i*.55,o=AC.createOscillator(),g=AC.createGain();o.type='triangle';o.frequency.value=i%2?740:988;
+    g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(.12,t0+.01);g.gain.exponentialRampToValueAtTime(.001,t0+.45);o.connect(g);g.connect(AC.destination);o.start(t0);o.stop(t0+.5)}
+}
 function setG(g,v){if(g)g.gain.setTargetAtTime(v,AC.currentTime,.08)}
 function audioTick(){
   if(!AC)return;const s=st,live=running&&!paused&&!muted&&(s.phase==='air'||s.phase==='slide')?1:0,sl=s.phase==='slide',onR=onRunway(s);
   const re=aud.rec_engine,rw=aud.rec_wind,rsc=aud.rec_scrape;
-  if(re){setG(re.g,live*(.12+s.thr*.75));re.src.playbackRate.setTargetAtTime(.85+s.thr*.35,AC.currentTime,.4)}
-  setG(aud.rumble,re?0:live*(.05+s.thr*.4));aud.osc.frequency.setTargetAtTime(480+s.thr*900,AC.currentTime,.3);setG(aud.whine,live*s.thr*(re?.02:.05));
+  const tot=s.thr*(1+s.e1);                                             // both engines together, 0.36 = the old one-engine setting
+  if(re){setG(re.g,live*(.12+tot*.75));re.src.playbackRate.setTargetAtTime(.85+tot*.35,AC.currentTime,.4)}
+  setG(aud.rumble,re?0:live*(.05+tot*.4));aud.osc.frequency.setTargetAtTime(480+s.thr*900,AC.currentTime,.3);setG(aud.whine,live*s.thr*(re?.02:.05));
   const wv=live*Math.min(.25,(s.V/90)**2*.18);if(rw)setG(rw.g,wv*2.2);setG(aud.wind,rw?0:wv);
   const sv=live*(sl&&onR?Math.min(.5,s.V/70*.5):0);if(rsc){setG(rsc.g,sv*1.6);rsc.src.playbackRate.setTargetAtTime(.7+Math.min(.5,s.V/150),AC.currentTime,.2)}setG(aud.scrape,rsc?0:sv);
   setG(aud.grass,live*(sl&&!onR?Math.min(.6,s.V/50*.6):0));
-  setG(aud.shaker,live*(s.phase==='air'&&s.stall?.12:0));
+  setG(aud.shaker,live*(s.phase==='air'&&(s.stall||(s.struck&&s.e1>.05))?.12:0));
 }
 function say(t){
   if(muted||!t)return;
@@ -759,7 +848,7 @@ function say(t){
 
 // ---------- ATC radio (fictional callsign, generic emergency phraseology) ----------
 const RADIO=[
-  {at:s=>s.t>2,who:'pilot',en:'Mayday, mayday, mayday. Muan Tower, Haneul two zero seven. Bird strike, left engine failed, landing gear will not extend. Request runway one niner for a belly landing.',ko:'메이데이, 메이데이, 메이데이. 무안 관제탑, 하늘 207편. 조류 충돌로 왼쪽 엔진이 멈췄고 랜딩기어가 내려오지 않습니다. 활주로 19 동체착륙을 요청합니다.'},
+  {at:s=>s.struck&&s.t>s.strikeAt+5,who:'pilot',en:'Mayday, mayday, mayday. Muan Tower, Haneul two zero seven. Bird strike, left engine failed, landing gear will not extend. Request runway one niner for a belly landing.',ko:'메이데이, 메이데이, 메이데이. 무안 관제탑, 하늘 207편. 조류 충돌로 왼쪽 엔진이 멈췄고 랜딩기어가 내려오지 않습니다. 활주로 19 동체착륙을 요청합니다.'},
   {after:1.2,who:'tower',en:'Haneul two zero seven, Muan Tower, roger mayday. Wind calm. Runway one niner, cleared to land. Emergency vehicles are standing by.',ko:'하늘 207편, 무안 관제탑. 메이데이 확인했습니다. 바람 잔잔합니다. 활주로 19 착륙을 허가합니다. 구조 차량이 대기 중입니다.'},
   {after:.8,who:'pilot',en:'Cleared to land runway one niner, Haneul two zero seven.',ko:'활주로 19 착륙 허가 확인, 하늘 207편.'},
   {at:s=>s.phase==='air'&&s.s>-2200,who:'tower',en:'Haneul two zero seven, runway one niner is clear. Fire and rescue are in position.',ko:'하늘 207편, 활주로 19는 비어 있습니다. 소방·구조대가 배치를 마쳤습니다.'},
