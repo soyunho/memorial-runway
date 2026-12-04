@@ -78,12 +78,13 @@ td{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.1)}td:last-child{text
   <p class="date">2024년 12월 29일 · 무안국제공항</p>
   <h1>희생자 179명을 기억합니다</h1>
   <p>이 체험은 그날의 사고를 그대로 재현하지 않습니다. 활주로 끝에 콘크리트 둔덕이 없었다면 어땠을지 생각해 보기 위해 만든 가상 착륙입니다.</p>
-  <p><b>상황</b> · 가상의 여객기가 조류 충돌로 엔진 하나를 잃었습니다. 남은 추력이 약하고 랜딩기어와 플랩을 쓸 수 없습니다. 바퀴 없이 동체로 활주로 19에 내려야 합니다. 서쪽 바다에서 약한 옆바람이 붑니다.</p>
+  <p><b>상황</b> · 가상의 여객기가 조류 충돌로 엔진 하나를 잃었습니다. 남은 추력이 약하고 랜딩기어와 플랩을 쓸 수 없습니다. 바퀴 없이 동체로 활주로 19에 내려야 합니다.</p>
+  <p><b>날씨</b> · 사고 당일과 같은 겨울 아침 9시 무렵입니다. 하늘은 맑고 바람은 거의 없으며(약 1 m/s), 해가 남동쪽 낮은 곳(왼쪽 앞)에 떠 있습니다.</p>
   <p><b>목표</b> · 활주로 위에, 날개를 수평으로, 분당 700피트(fpm) 이하로 부드럽게 동체착륙하세요. 이 활주로 끝에는 둔덕이 없습니다.</p>
   <ul class="k mute">
     <li><kbd>↑</kbd> <kbd>↓</kbd> 기수, <kbd>←</kbd> <kbd>→</kbd> 기울여 선회, <kbd>Q</kbd> <kbd>E</kbd> 방향타, <kbd>Z</kbd> <kbd>X</kbd> 추력. 휴대폰은 오른쪽 아래 버튼.</li>
     <li>활주로 왼쪽 등 4개(PAPI)가 흰색 2개·빨간색 2개면 정상 경로입니다. 초록 원은 비행기가 실제로 향하는 곳입니다.</li>
-    <li>계기판 아래 분홍 마름모는 활주로 중심선 쪽을 가리킵니다. 옆바람 때문에 기수를 살짝 오른쪽으로 두어야 똑바로 갑니다.</li>
+    <li>계기판 아래 분홍 마름모는 활주로 중심선 쪽을 가리킵니다. 처음에는 중심선 오른쪽에서 시작하니 살짝 왼쪽으로 맞춰 들어가세요.</li>
     <li>접지 직전에 기수를 살짝 들어 강하율을 줄이세요(플레어). 너무 들면 실속합니다.</li>
   </ul>
   <p class="mute" id="loadErr" hidden>3D 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.</p>
@@ -124,7 +125,11 @@ const renderer=new THREE.WebGLRenderer({canvas:$('gl'),antialias:true,logarithmi
 renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));
 const PR=renderer.getPixelRatio();
 const scene=new THREE.Scene();
-scene.fog=new THREE.FogExp2(0xc6ced4,0.000075);
+// 2024-12-29 about 09:00 KST at Muan: clear, good visibility, wind about 1 m/s.
+// Sun computed for 35.0°N 126.4°E: elevation about 13°, azimuth about 131° (low in the south-east, left-front on the runway 19 approach).
+const SUN_EL=13*DEG,SUN_REL=(131-190)*DEG;
+const SUN_DIR=new THREE.Vector3(Math.sin(SUN_REL)*Math.cos(SUN_EL),Math.sin(SUN_EL),-Math.cos(SUN_REL)*Math.cos(SUN_EL));
+scene.fog=new THREE.FogExp2(0xd6d9d6,0.00005);
 const cam=new THREE.PerspectiveCamera(45,1,0.3,60000);cam.rotation.order='YXZ';
 const ov=$('ov'),ctx=ov.getContext('2d');
 function resize(){W=innerWidth;H=innerHeight;renderer.setSize(W,H,false);const d=Math.min(2,devicePixelRatio||1);ov.width=W*d;ov.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
@@ -137,12 +142,12 @@ const lam=c=>new THREE.MeshLambertMaterial({color:c});
 
 // sky dome
 const sky=new THREE.Mesh(new THREE.SphereGeometry(40000,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,depthTest:false,fog:false,
-  uniforms:{top:{value:new THREE.Color(0x4a74a6)},hor:{value:new THREE.Color(0xd2dae0)}},
+  uniforms:{top:{value:new THREE.Color(0x3c6cae)},hor:{value:new THREE.Color(0xdde2e2)},sd:{value:SUN_DIR}},
   vertexShader:'varying vec3 vp;void main(){vp=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:'uniform vec3 top;uniform vec3 hor;varying vec3 vp;void main(){float t=clamp(vp.y*2.5,0.,1.);gl_FragColor=vec4(mix(hor,top,pow(t,.6)),1.);}'}));
+  fragmentShader:'uniform vec3 top;uniform vec3 hor;uniform vec3 sd;varying vec3 vp;void main(){float t=clamp(vp.y*2.5,0.,1.);vec3 c=mix(hor,top,pow(t,.6));float d=max(dot(normalize(vp),sd),0.);c+=vec3(1.,.86,.62)*(pow(d,8.)*.25+pow(d,64.)*.35)+vec3(1.,.97,.9)*smoothstep(.9994,.9997,d);gl_FragColor=vec4(min(c,vec3(1.)),1.);}'}));
 sky.renderOrder=-1;scene.add(sky);
-scene.add(new THREE.HemisphereLight(0xdfe8f0,0x5a5a48,0.85));
-const sun=new THREE.DirectionalLight(0xfff1dc,0.8);sun.position.set(-770,300,-640);scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xd6e2f0,0x5e5848,0.7));
+const sun=new THREE.DirectionalLight(0xffe0b4,1.05);sun.position.copy(SUN_DIR).multiplyScalar(1000);scene.add(sun);
 
 // ground: winter rice paddies
 const fieldTex=tex(1024,1024,(g,w,h)=>{g.fillStyle='#8a8062';g.fillRect(0,0,w,h);const cols=['#8f8566','#9a8d6a','#857b5c','#a39675','#7d7656','#958a68','#76784f','#8a8060','#6f7550'];
@@ -260,16 +265,16 @@ function step(dt){
     s.th=clamp(s.th+(keys.up-keys.down)*3*DEG*dt,-8*DEG,18*DEG);
     const ri=keys.right-keys.left;
     s.phi=ri?s.phi+ri*12*DEG*dt:s.phi-Math.sign(s.phi)*Math.min(Math.abs(s.phi),4*DEG*dt);
-    s.phi+=(Math.sin(s.t*.7)+.6*Math.sin(s.t*1.9+1))*1.2*DEG*dt;
+    s.phi+=(Math.sin(s.t*.7)+.6*Math.sin(s.t*1.9+1))*0.4*DEG*dt;
     s.phi=clamp(s.phi,-35*DEG,35*DEG);
     s.thr=clamp(s.thr+(keys.thrUp-keys.thrDn)*0.35*dt,0,1);
     const a=s.th-s.gam,q=0.5*RHO*s.V*s.V,ge=s.h<34?1+0.12*(1-s.h/34)**2:1;
     const cl=CL(a)*ge,cd=0.03+0.06*cl*cl/ge,Lf=q*S*cl,D=q*S*cd,T=s.thr*TMAX;
-    const turb=(0.006*Math.sin(1.3*s.t)+0.004*Math.sin(2.7*s.t+1)+0.003*Math.sin(4.1*s.t+2))*Math.min(1,s.h/30+0.3);
+    const turb=(0.006*Math.sin(1.3*s.t)+0.004*Math.sin(2.7*s.t+1)+0.003*Math.sin(4.1*s.t+2))*0.35*Math.min(1,s.h/30+0.3);
     s.V=Math.max(20,s.V+((T*Math.cos(a)-D)/M-G*Math.sin(s.gam))*dt);
     s.gam+=((Lf*Math.cos(s.phi)+T*Math.sin(a)-M*G*Math.cos(s.gam))/(M*s.V)+turb)*dt;
     s.psi+=(Lf*Math.sin(s.phi)/(M*s.V*Math.cos(s.gam))+(keys.yawR-keys.yawL)*1.5*DEG)*dt;
-    const wind=3+1.5*Math.sin(0.23*s.t)+0.8*Math.sin(0.71*s.t);
+    const wind=1+0.4*Math.sin(0.23*s.t)+0.2*Math.sin(0.71*s.t);
     s.ds=s.V*Math.cos(s.gam)*Math.cos(s.psi);s.dl=s.V*Math.cos(s.gam)*Math.sin(s.psi)-wind;s.dh=s.V*Math.sin(s.gam);
     s.s+=s.ds*dt;s.l+=s.dl*dt;s.h+=s.dh*dt;
     s.stall=a>14*DEG;
@@ -445,7 +450,7 @@ function profile(){
   ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(PX(BERM),PY(0)-5,3,0,7);ctx.fill();
   ctx.strokeStyle='#9fd3ff';ctx.lineWidth=1.5;ctx.beginPath();s.trail.forEach(([a,b],i)=>i?ctx.lineTo(PX(a),PY(b)):ctx.moveTo(PX(a),PY(b)));ctx.lineTo(PX(s.s),PY(s.h));ctx.stroke();
   ctx.fillStyle='#9fd3ff';ctx.beginPath();ctx.arc(PX(s.s),PY(s.h),4,0,7);ctx.fill();
-  ctx.fillStyle='rgba(255,255,255,.75)';ctx.font='12px "Noto Sans KR",sans-serif';ctx.fillText('접근 경로 (점선: 3° 기준선) · 시점: '+VIEWS[view],x0+10,y0+16);
+  ctx.fillStyle='rgba(255,255,255,.75)';ctx.font='12px "Noto Sans KR",sans-serif';ctx.fillText('접근 경로 (점선: 3° 기준선) · 시점: '+VIEWS[view]+' · 12월 29일 오전 9시 무렵, 맑음, 바람 약 1 m/s',x0+10,y0+16);
   ctx.textAlign='center';ctx.fillText('활주로 19',PX(RWY/2),PY(0)-8);ctx.textAlign='left';
 }
 function hud(){
