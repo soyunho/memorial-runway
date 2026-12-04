@@ -24,6 +24,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 #help{position:fixed;right:14px;top:118px;font-size:13px;color:var(--mute);text-align:right;background:rgba(8,12,18,.45);padding:8px 12px;border-radius:10px;pointer-events:none}
 #pad{position:fixed;right:14px;bottom:14px;display:grid;grid-template-columns:repeat(2,64px);gap:8px}
 #pad button{height:56px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(10,16,24,.6);color:#fff;font:500 15px "Noto Sans KR",sans-serif;touch-action:none;user-select:none}
+#pad button.wide{grid-column:span 2;height:40px;font-size:14px}
 #pad button:active{background:rgba(255,255,255,.2)}
 .ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(5,8,12,.72);overflow:auto}
 .ov.on{display:flex}
@@ -61,10 +62,11 @@ td{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.1)}td:last-child{text
 </div>
 <div id="warn"></div>
 <div id="call"></div>
-<div id="help"><kbd>↑</kbd> 기수 올림 · <kbd>↓</kbd> 기수 내림<br><kbd>X</kbd> 추력 올림 · <kbd>Z</kbd> 추력 내림<br><kbd>P</kbd> 일시정지 · <kbd>R</kbd> 다시 시작</div>
+<div id="help"><kbd>↑</kbd> 기수 올림 · <kbd>↓</kbd> 기수 내림<br><kbd>X</kbd> 추력 올림 · <kbd>Z</kbd> 추력 내림<br><kbd>V</kbd> 시점 전환 · <kbd>P</kbd> 일시정지 · <kbd>R</kbd> 다시 시작</div>
 <div id="pad">
   <button data-k="up">기수 ▲</button><button data-k="thrUp">추력 +</button>
   <button data-k="down">기수 ▼</button><button data-k="thrDn">추력 −</button>
+  <button id="bView" class="wide">측면 시점</button>
 </div>
 
 <div class="ov on" id="intro"><div class="card">
@@ -76,6 +78,8 @@ td{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.1)}td:last-child{text
   <p><b>목표</b> · 활주로 위에, 분당 700피트(fpm) 이하로 부드럽게 동체착륙하세요. 이 활주로 끝에는 둔덕이 없습니다.</p>
   <ul class="k mute">
     <li><kbd>↑</kbd> <kbd>↓</kbd> 기수 올림·내림, <kbd>X</kbd> <kbd>Z</kbd> 추력 올림·내림 (휴대폰은 오른쪽 아래 버튼)</li>
+    <li>조종석 시점에서 시작합니다. <kbd>V</kbd>로 측면 시점과 바꿀 수 있습니다.</li>
+    <li>활주로 왼쪽 등 4개(PAPI)가 흰색 2개·빨간색 2개면 정상 경로입니다. 초록 원은 비행기가 실제로 향하는 곳입니다.</li>
     <li>접지 직전에 기수를 살짝 들어 강하율을 줄이세요(플레어). 너무 들면 실속합니다.</li>
   </ul>
   <div class="btns"><button class="btn pri" id="bStart">착륙 도전 시작</button><button class="btn" id="bSilence">묵념 (30초)</button></div>
@@ -101,7 +105,8 @@ const $=id=>document.getElementById(id);
 const G=9.81,M=60000,S=125,RHO=1.2,TMAX=60000,DEG=Math.PI/180;
 const RWY=2800,BERM=RWY+264,START_X=-6000,AIM=300;
 const MU_RWY=0.14,MU_GRASS=0.45,MAX_VS=3.6;
-let W=0,H=0,DPR=1,st=null,running=false,paused=false,last=0,sc=1.2;
+let W=0,H=0,DPR=1,st=null,running=false,paused=false,last=0,sc=1.2,view='cockpit';
+function setView(v){view=v;$('hud').style.display=v==='side'?'':'none';$('bView').textContent=v==='side'?'조종석 시점':'측면 시점'}
 const keys={up:0,down:0,thrUp:0,thrDn:0};
 const clouds=Array.from({length:14},(_,i)=>({x:i*900-7000+Math.random()*500,y:420+Math.random()*260,r:120+Math.random()*160}));
 const hills=Array.from({length:40},(_,i)=>({x:i*600-9000,h:60+Math.sin(i*1.7)*30+Math.random()*40}));
@@ -190,6 +195,7 @@ const fmtPos=x=>x<0?`활주로 시단 ${Math.round(-x)} m 앞`:`활주로 시단
 function draw(){
   const s=st;
   const target=Math.max(1.8,Math.min(4,H*0.35/(s.h+20)));sc+=(target-sc)*0.04;
+  if(view==='cockpit'){drawCockpit();profile();return}
   const px=W*0.35,py=Math.min(H*0.55,H*0.8-s.h*sc),gy=py+s.h*sc;
   const X=wx=>px+(wx-s.x)*sc,Y=wh=>gy-wh*sc;
   // sky
@@ -235,6 +241,104 @@ function draw(){
   // plane
   plane(px,py,s.th,sc);
   profile();
+}
+// ---------- cockpit view ----------
+function drawCockpit(){
+  const s=st,th=s.th,vh=Math.round(H*0.62),cx=W/2,cy=vh*0.5,F=Math.max(W,vh*1.4)*1.05;
+  let shake=0;if(s.phase==='slide'&&s.V>3)shake=Math.min(7,s.V*0.09);if(s.phase==='air'&&s.stall)shake=3;
+  const jx=(Math.random()-.5)*shake,jy=(Math.random()-.5)*shake;
+  const c=Math.cos(th),sn=Math.sin(th),ex=s.x+18*c,ez=s.h+3.5+18*sn;
+  const NX=ex+(10+Math.max(0,ez*sn))/c+2;
+  const P=(wx,wy,wz)=>{const dx=wx-ex,dz=wz-ez,f=dx*c+dz*sn,u=-dx*sn+dz*c;return[cx+jx+wy/f*F,cy+jy-u/f*F,f]};
+  const quad=(x0,x1,y0,y1,col)=>{if(x1<NX)return;x0=Math.max(x0,NX);const a=P(x0,y0,0),b=P(x0,y1,0),d=P(x1,y1,0),e=P(x1,y0,0);ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(d[0],d[1]);ctx.lineTo(e[0],e[1]);ctx.fill()};
+  const light=(wx,wy,wz,col,r=0.45)=>{if(wx<NX)return;const p=P(wx,wy,wz);ctx.fillStyle=col;ctx.beginPath();ctx.arc(p[0],p[1],Math.max(1.6,Math.min(8,r*F/p[2])),0,7);ctx.fill()};
+  ctx.save();ctx.beginPath();ctx.rect(0,0,W,vh);ctx.clip();
+  const hy=cy+jy+Math.tan(th)*F;
+  let g=ctx.createLinearGradient(0,hy-vh,0,hy);g.addColorStop(0,'#3b4d63');g.addColorStop(1,'#b9c1c6');ctx.fillStyle=g;ctx.fillRect(0,0,W,Math.max(0,hy));
+  g=ctx.createLinearGradient(0,hy,0,hy+vh*0.8);g.addColorStop(0,'#8d9a92');g.addColorStop(0.12,'#5c7350');g.addColorStop(1,'#46613d');ctx.fillStyle=g;ctx.fillRect(0,hy,W,vh+Math.abs(hy));
+  // distant hills on the horizon
+  ctx.fillStyle='rgba(80,96,100,.85)';ctx.beginPath();ctx.moveTo(0,hy);
+  for(let x=0;x<=W+40;x+=40)ctx.lineTo(x,hy-(8+7*Math.sin(x*0.013)+5*Math.sin(x*0.041+1))*F/900);ctx.lineTo(W,hy);ctx.fill();
+  // field lines for motion
+  ctx.strokeStyle='rgba(30,45,25,.3)';ctx.lineWidth=1;ctx.beginPath();
+  const base=Math.ceil(NX/250)*250;
+  for(let k=0;k<60;k++){const a=P(base+k*250,-5000,0),b=P(base+k*250,5000,0);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1])}
+  for(const wy of[-2600,-1300,-600,-220,220,600,1300,2600]){const a=P(NX,wy,0),b=P(ex+30000,wy,0);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1])}
+  ctx.stroke();
+  // runway
+  quad(-60,RWY,-22.5,22.5,'#34383c');
+  for(let j=0;j<4;j++)for(const sd of[-1,1])quad(6,40,sd*(3+j*4.6),sd*(6+j*4.6),'#e9ecef');
+  for(const tz of[150,300,450,600])for(const sd of[-1,1])quad(tz,tz+22,sd*7,sd*13,'#e2e5e8');
+  for(let x=120;x<RWY-60;x+=60)if(x>ex&&x<ex+7000)quad(x,x+30,-0.6,0.6,'#e9ecef');
+  for(let x=0;x<=RWY;x+=60)for(const sd of[-1,1])light(x,sd*24,0.3,x>=RWY-60?'#ff5a4e':'#fff6d8');
+  for(let wy=-24;wy<=24;wy+=3){light(0,wy,0.3,'#7dff9a');light(RWY,wy,0.3,'#ff5a4e')}
+  for(let x=-900;x<0;x+=30){light(x,0,1,'#fffbe6',0.6);if(x===-300)for(let wy=-15;wy<=15;wy+=3)light(x,wy,1,'#fffbe6',0.5)}
+  // PAPI: two white + two red means on the 3° path
+  if(ex<300){const ang=Math.atan2(ez,300-ex)/DEG;[3.5,3.17,2.83,2.5].forEach((t,i)=>light(300,-34-i*9,1,ang>t?'#ffffff':'#ff3b30',0.9))}
+  // berm memorial
+  const bp=P(BERM,0,0);
+  if(bp[2]>12&&bp[2]<2500){
+    const a=P(BERM,-30,0),b=P(BERM,-22,4),d=P(BERM,22,4),e=P(BERM,30,0);
+    ctx.setLineDash([6,5]);ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(d[0],d[1]);ctx.lineTo(e[0],e[1]);ctx.stroke();ctx.setLineDash([]);
+    flower(bp[0],bp[1],Math.max(4,Math.min(40,1.5*F/bp[2])));
+    if(bp[2]<1800){ctx.fillStyle='#fff';ctx.font='500 13px "Noto Sans KR",sans-serif';ctx.textAlign='center';ctx.fillText('실제 콘크리트 둔덕이 있던 자리',bp[0],b[1]-Math.max(16,1.5*F/bp[2])-12);ctx.textAlign='left'}
+  }
+  // sparks / dust while sliding
+  if(s.phase==='slide'&&s.V>3){const onR=s.x<=RWY;for(let i=0;i<(onR?14:8);i++){ctx.fillStyle=onR?`rgba(255,${170+Math.random()*80|0},70,.9)`:'rgba(120,100,70,.35)';const px=cx+(Math.random()-.5)*W*0.9,py=vh-Math.random()*vh*0.25;onR?ctx.fillRect(px,py,2,2):(ctx.beginPath(),ctx.arc(px,py,6+Math.random()*14,0,7),ctx.fill())}}
+  // flight path vector (where the aircraft is going)
+  if(s.phase==='air'){const fy=cy+jy-Math.tan(s.gam-th)*F;ctx.strokeStyle='#7dff9a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(cx,fy,7,0,7);ctx.moveTo(cx-20,fy);ctx.lineTo(cx-7,fy);ctx.moveTo(cx+7,fy);ctx.lineTo(cx+20,fy);ctx.moveTo(cx,fy-7);ctx.lineTo(cx,fy-14);ctx.stroke()}
+  ctx.restore();
+  // cockpit frame
+  ctx.fillStyle='#14181c';
+  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(W*0.07,0);ctx.lineTo(W*0.025,vh);ctx.lineTo(0,vh);ctx.fill();
+  ctx.beginPath();ctx.moveTo(W,0);ctx.lineTo(W*0.93,0);ctx.lineTo(W*0.975,vh);ctx.lineTo(W,vh);ctx.fill();
+  ctx.beginPath();ctx.moveTo(0,vh);ctx.lineTo(0,vh-24);ctx.quadraticCurveTo(W/2,vh-58,W,vh-24);ctx.lineTo(W,vh);ctx.fill();
+  // instrument panel
+  g=ctx.createLinearGradient(0,vh,0,H);g.addColorStop(0,'#262c32');g.addColorStop(1,'#171b1f');ctx.fillStyle=g;ctx.fillRect(0,vh,W,H-vh);
+  const ph=H-vh,narrow=W<700,z=Math.max(110,Math.min(ph-24,300,(W-(narrow?28:420))/1.52));
+  pfd(14,vh+12,z);
+  const ex0=14+z*1.52+18,ew=W-ex0-170;
+  if(ew>180)engines(ex0,vh+12,Math.min(ew,320),Math.min(ph-24,z));
+}
+function tape(x,y,w,h,val,step,px,fmt){
+  ctx.save();ctx.fillStyle='#2a2f35';ctx.fillRect(x,y,w,h);ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
+  ctx.strokeStyle='#cfd6dc';ctx.fillStyle='#cfd6dc';ctx.font='12px "Noto Sans KR",sans-serif';ctx.textAlign='center';
+  const mid=y+h/2,v0=Math.floor((val-h/2/px*step)/step)*step;
+  for(let v=v0;v<val+h/2/px*step+step;v+=step){const yy=mid-(v-val)/step*px;ctx.beginPath();ctx.moveTo(x,yy);ctx.lineTo(x+6,yy);ctx.stroke();if(v>=0)ctx.fillText(fmt(v),x+w/2+3,yy+4)}
+  ctx.fillStyle='#000';ctx.strokeStyle='#fff';ctx.fillRect(x+2,mid-12,w-4,24);ctx.strokeRect(x+2,mid-12,w-4,24);
+  ctx.fillStyle='#fff';ctx.font='700 14px "Noto Sans KR",sans-serif';ctx.fillText(fmt(Math.round(val)),x+w/2,mid+5);ctx.restore();
+}
+function pfd(x,y,z){
+  const s=st,k=z/40,aw=z*0.9,ax=x+z*0.3,acx=ax+aw/2,acy=y+z/2;
+  ctx.fillStyle='#000';ctx.fillRect(x,y,z*1.52,z);
+  ctx.save();ctx.beginPath();ctx.rect(ax,y+4,aw,z-8);ctx.clip();
+  const hz=acy+(s.th/DEG)*k;
+  ctx.fillStyle='#2f78c4';ctx.fillRect(ax,y,aw,hz-y);ctx.fillStyle='#7a5230';ctx.fillRect(ax,hz,aw,y+z-hz);
+  ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(ax,hz);ctx.lineTo(ax+aw,hz);ctx.stroke();
+  ctx.fillStyle='#fff';ctx.font='11px "Noto Sans KR",sans-serif';ctx.lineWidth=1;
+  for(let d=-20;d<=20;d+=5){if(!d)continue;const yy=hz-d*k,w=d%10?aw*0.12:aw*0.22;ctx.beginPath();ctx.moveTo(acx-w,yy);ctx.lineTo(acx+w,yy);ctx.stroke();if(!(d%10))ctx.fillText(Math.abs(d),acx+w+4,yy+4)}
+  if(s.phase==='air'){const fy=hz-(s.gam/DEG)*k;ctx.strokeStyle='#7dff9a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(acx,fy,6,0,7);ctx.moveTo(acx-16,fy);ctx.lineTo(acx-6,fy);ctx.moveTo(acx+6,fy);ctx.lineTo(acx+16,fy);ctx.stroke()}
+  ctx.fillStyle='#ffd400';ctx.fillRect(acx-aw*0.3,acy-2,aw*0.18,4);ctx.fillRect(acx+aw*0.12,acy-2,aw*0.18,4);ctx.fillRect(acx-3,acy-3,6,6);
+  if(s.stall&&s.phase==='air'){ctx.fillStyle='#ff3b30';ctx.font='700 16px "Noto Sans KR",sans-serif';ctx.textAlign='center';ctx.fillText('실속',acx,y+24);ctx.textAlign='left'}
+  ctx.restore();
+  tape(x+2,y+4,z*0.26,z-8,s.V*1.944,10,z/9,v=>v);
+  tape(ax+aw+4,y+4,z*0.3,z-8,s.h*3.281,100,z/7,v=>v);
+  const vs=s.phase==='air'?-s.V*Math.sin(s.gam)*196.85:0;
+  ctx.fillStyle=s.h<60&&vs>700?'#ff5a4e':'#cfd6dc';ctx.font='12px "Noto Sans KR",sans-serif';ctx.textAlign='center';
+  ctx.fillText('강하 '+Math.round(vs)+' fpm',ax+aw+4+z*0.15,y+z-10);ctx.fillStyle='#cfd6dc';ctx.fillText('kt',x+2+z*0.13,y+z-10);ctx.textAlign='left';
+}
+function engines(x,y,w,h){
+  const s=st;ctx.fillStyle='#000';ctx.fillRect(x,y,w,h);
+  const r=Math.min(w/5,h/4.2),gy=y+r+14;
+  [[0,'엔진 1'],[s.thr,'엔진 2']].forEach(([v,n],i)=>{const gx=x+w*(i?0.72:0.28);
+    ctx.strokeStyle='#444';ctx.lineWidth=4;ctx.beginPath();ctx.arc(gx,gy,r,Math.PI*0.75,Math.PI*2.25);ctx.stroke();
+    ctx.strokeStyle=i?'#e8f0f6':'#ff3b30';ctx.beginPath();ctx.arc(gx,gy,r,Math.PI*0.75,Math.PI*(0.75+1.5*v)+0.001);ctx.stroke();
+    ctx.fillStyle=i?'#fff':'#ff3b30';ctx.font='700 14px "Noto Sans KR",sans-serif';ctx.textAlign='center';ctx.fillText(i?Math.round(v*100)+'%':'고장',gx,gy+5);
+    ctx.fillStyle='#9fb0bf';ctx.font='12px "Noto Sans KR",sans-serif';ctx.fillText(n,gx,gy+r+16)});
+  const ly=gy+r+40;ctx.textAlign='left';ctx.font='12px "Noto Sans KR",sans-serif';
+  if(ly+30<y+h){ctx.fillStyle='#9fb0bf';ctx.fillText('랜딩기어',x+12,ly);for(let i=0;i<3;i++){ctx.fillStyle='#5a1512';ctx.fillRect(x+80+i*30,ly-12,24,16);ctx.fillStyle='#ff5a4e';ctx.fillText('✕',x+88+i*30,ly)}
+    ctx.fillStyle='#ff5a4e';ctx.fillText('작동 불가',x+80,ly+20);ctx.fillStyle='#9fb0bf';ctx.fillText('플랩  0',x+12,ly+42)}
+  ctx.textAlign='left';
 }
 function flower(x,y,r){ctx.fillStyle='#fff';for(let i=0;i<10;i++){const a=i/10*Math.PI*2;ctx.beginPath();ctx.ellipse(x+Math.cos(a)*r*0.7,y-r+Math.sin(a)*r*0.7,r*0.55,r*0.22,a,0,7);ctx.fill()}ctx.fillStyle='#f3e7a6';ctx.beginPath();ctx.arc(x,y-r,r*0.3,0,7);ctx.fill();ctx.strokeStyle='#5d7a4f';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x,y-r*0.4);ctx.lineTo(x,y+2);ctx.stroke()}
 function plane(x,y,th,k){
@@ -301,13 +405,15 @@ $('bSilence').onclick=()=>{let n=30;$('silenceOv').classList.add('on');$('silenc
 const km={ArrowUp:'up',ArrowDown:'down',KeyX:'thrUp',KeyZ:'thrDn'};
 addEventListener('keydown',e=>{if(km[e.code]){keys[km[e.code]]=1;e.preventDefault()}
   if(e.code==='KeyP'||e.code==='Escape')setPause(!paused);
+  if(e.code==='KeyV')setView(view==='side'?'cockpit':'side');
   if(e.code==='KeyR'&&(running||$('result').classList.contains('on')))start();});
 addEventListener('keyup',e=>{if(km[e.code])keys[km[e.code]]=0});
-for(const b of document.querySelectorAll('#pad button')){const k=b.dataset.k;
+$('bView').onclick=()=>setView(view==='side'?'cockpit':'side');
+for(const b of document.querySelectorAll('#pad button[data-k]')){const k=b.dataset.k;
   b.addEventListener('pointerdown',e=>{keys[k]=1;b.setPointerCapture(e.pointerId);e.preventDefault()});
   for(const ev of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>keys[k]=0);}
 addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
-reset();requestAnimationFrame(loop);
+reset();setView('cockpit');requestAnimationFrame(loop);
 }
 </script>
 </body>
