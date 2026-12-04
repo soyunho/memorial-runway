@@ -47,3 +47,8 @@
 | `sounds/scrape.mp3` | 금속이 바닥에 끌리는 소리 |
 
 CC0 등 재배포가 허용된 소리만 사용하세요.
+
+현재 들어 있는 소리:
+
+- `sounds/engine.mp3`: svenx, "In-flight hi-fi in-ear binaural audio recordings" 중 `airbus319-ambience-unfiltered` (에어버스 A319 객실 순항 녹음, 2007). 퍼블릭 도메인. 출처: <https://archive.org/details/airplane_inflight_audio_recordings>. 승객 소리가 없는 20–110초 구간만 반복 재생합니다.
+- 바람, 동체 마찰 소리는 아직 합성음입니다.

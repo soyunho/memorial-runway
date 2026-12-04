@@ -571,15 +571,18 @@ function initAudio(){
   aud.grass=chain(noise(),[filt('lowpass',260)]);
   const sh=AC.createOscillator();sh.type='square';sh.frequency.value=28;sh.start();aud.shaker=chain(sh,[filt('lowpass',400)]);
   // recorded loops, if the artifact ships them in sounds/; each one replaces its synthesized stand-in once decoded
+  // engine.mp3: public-domain A319 cabin recording (archive.org, airplane_inflight_audio_recordings); 20–110 s is a steady stretch with no passenger noise
+  const LOOP={engine:[20,110]};
   for(const k of['engine','wind','scrape'])fetch('sounds/'+k+'.mp3').then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>AC.decodeAudioData(b)).then(buf=>{
-    const src=AC.createBufferSource();src.buffer=buf;src.loop=true;const g=AC.createGain();g.gain.value=0;src.connect(g);g.connect(AC.destination);src.start(0,Math.random()*buf.duration);aud['rec_'+k]={g,src}}).catch(()=>{});
+    const src=AC.createBufferSource();src.buffer=buf;src.loop=true;const [a,e]=LOOP[k]&&buf.duration>LOOP[k][1]?LOOP[k]:[0,buf.duration];src.loopStart=a;src.loopEnd=e;
+    const g=AC.createGain();g.gain.value=0;src.connect(g);g.connect(AC.destination);src.start(0,a+Math.random()*(e-a));aud['rec_'+k]={g,src}}).catch(()=>{});
 }
 function setG(g,v){if(g)g.gain.setTargetAtTime(v,AC.currentTime,.08)}
 function audioTick(){
   if(!AC)return;const s=st,live=running&&!paused&&!muted&&(s.phase==='air'||s.phase==='slide')?1:0,sl=s.phase==='slide',onR=onRunway(s);
   const re=aud.rec_engine,rw=aud.rec_wind,rsc=aud.rec_scrape;
   if(re){setG(re.g,live*(.12+s.thr*.75));re.src.playbackRate.setTargetAtTime(.85+s.thr*.35,AC.currentTime,.4)}
-  setG(aud.rumble,re?0:live*(.05+s.thr*.4));aud.osc.frequency.setTargetAtTime(480+s.thr*900,AC.currentTime,.3);setG(aud.whine,re?0:live*s.thr*.05);
+  setG(aud.rumble,re?0:live*(.05+s.thr*.4));aud.osc.frequency.setTargetAtTime(480+s.thr*900,AC.currentTime,.3);setG(aud.whine,live*s.thr*(re?.02:.05));
   const wv=live*Math.min(.25,(s.V/90)**2*.18);if(rw)setG(rw.g,wv*2.2);setG(aud.wind,rw?0:wv);
   const sv=live*(sl&&onR?Math.min(.5,s.V/70*.5):0);if(rsc){setG(rsc.g,sv*1.6);rsc.src.playbackRate.setTargetAtTime(.7+Math.min(.5,s.V/150),AC.currentTime,.2)}setG(aud.scrape,rsc?0:sv);
   setG(aud.grass,live*(sl&&!onR?Math.min(.6,s.V/50*.6):0));
