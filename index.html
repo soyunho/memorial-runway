@@ -189,13 +189,35 @@ function noiseFill(g,w,h,base,amp,n){g.fillStyle=base;g.fillRect(0,0,w,h);for(le
 const plane=(w,l,mat,s,lat,h)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,l),mat);m.rotation.x=-Math.PI/2;m.position.copy(wp(s,lat,h));m.receiveShadow=true;scene.add(m);return m};
 const lam=c=>new THREE.MeshLambertMaterial({color:c});
 
-// sky dome
-const sky=new THREE.Mesh(new THREE.SphereGeometry(40000,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,depthTest:false,fog:false,
-  uniforms:{top:{value:new THREE.Color(0x3c6cae)},hor:{value:new THREE.Color(0xdde2e2)},sd:{value:SUN_DIR}},
-  vertexShader:'varying vec3 vp;void main(){vp=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:'uniform vec3 top;uniform vec3 hor;uniform vec3 sd;varying vec3 vp;void main(){float t=clamp(vp.y*2.5,0.,1.);vec3 c=mix(hor,top,pow(t,.6));float d=max(dot(normalize(vp),sd),0.);c+=vec3(1.,.86,.62)*(pow(d,8.)*.25+pow(d,64.)*.35)+vec3(1.,.97,.9)*smoothstep(.9994,.9997,d);gl_FragColor=vec4(min(c,vec3(1.)),1.);}'}));
+// sky: single-scattering atmosphere (Rayleigh for the blue, Mie for the bright haze round the low sun), with the
+// sunlight itself reddened by the long path through the air at 13°, plus a thin veil of high cirrus.
+// GROUND variant is used only for the reflection map, so shiny surfaces see brown fields below the horizon.
+const skyFrag=g=>`uniform vec3 sd;varying vec3 vp;
+float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+1.),f.x),f.y);}
+float fb(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*vn(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return v;}
+vec3 atm(vec3 v){
+  float y=max(v.y,0.),mu=dot(v,sd),ms=max(mu,0.);
+  // deep blue overhead fading to milky white at the horizon (the long, dusty path), brighter both toward and away from the sun
+  float t=pow(1.-y,5.);
+  vec3 c=mix(vec3(.17,.36,.72),vec3(.84,.87,.88),t)*(.92+.16*mu*mu);
+  // Mie forward scattering: warm glow round the low sun, strongest along the horizon
+  c+=vec3(1.,.84,.6)*(pow(ms,6.)*.28+pow(ms,60.)*.55)+vec3(.3,.15,.02)*pow(ms,2.)*t;
+  return c;}
+void main(){vec3 v=normalize(vp);vec3 c=atm(v);float mu=dot(v,sd);
+  ${g?'if(v.y<0.){c=mix(atm(vec3(v.x,0.,v.z)),vec3(.36,.33,.26),smoothstep(0.,-.08,v.y));}':
+  `if(v.y>.01){vec2 uv=v.xz/(v.y+.12)*1.6;float n=fb(uv*vec2(.6,2.2)+vec2(0.,uv.x*.3));float ci=smoothstep(.55,.85,n)*smoothstep(.01,.2,v.y)*.32;
+     c=mix(c,vec3(1.,.97,.92)*(.85+.4*pow(max(mu,0.),6.)),ci);}
+   c+=vec3(1.,.95,.85)*smoothstep(.99955,.99975,mu)*20.;`}
+  gl_FragColor=linearToOutputTexel(vec4(c,1.));}`;                         // RGBE when baked into the reflection map
+const skyMat=g=>new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,depthTest:false,fog:false,toneMapped:!g,uniforms:{sd:{value:SUN_DIR}},
+  vertexShader:'varying vec3 vp;void main(){vp=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:skyFrag(g)});
+const sky=new THREE.Mesh(new THREE.SphereGeometry(40000,48,24),skyMat(false));
 sky.renderOrder=-1;scene.add(sky);
-scene.add(new THREE.HemisphereLight(0xd6e2f0,0x5e5848,0.7));
+// reflection map for every MeshStandardMaterial (the airframe, greenhouses, wet patches): the same sky, prefiltered
+{const es=new THREE.Scene();es.add(new THREE.Mesh(new THREE.SphereGeometry(50,48,24),skyMat(true)));
+ const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(es,0).texture;pm.dispose()}
+scene.add(new THREE.HemisphereLight(0xc8d8ec,0x5e5848,0.6));
 const sun=new THREE.DirectionalLight(0xffe0b4,1.05);sun.position.copy(SUN_DIR).multiplyScalar(1000);scene.add(sun);scene.add(sun.target);
 // real shadows: an orthographic shadow box that follows the aircraft along the sun line
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -245,7 +267,6 @@ plane(26000,33000,seaMat,13500,20000,0.09);
 // west side: road parallel to the runway, a small village, and a reservoir to the south-west
 plane(18,9000,lam(0x5a5c5e),1500,470,0.1);
 plane(420,320,seaMat,3150,560,0.1);
-for(let i=0;i<26;i++){const b=new THREE.Mesh(new THREE.BoxGeometry(rnd(8,14),rnd(5,8),rnd(10,18)),lam([0xc9c4b8,0x9fa7ae,0xb07a5a,0x7f8f9c][i%4]));b.position.copy(wp(rnd(-600,300),rnd(600,900),3));b.rotation.y=rnd(0,.4);scene.add(b)}
 // runway 19 (threshold at s=0, landing toward +s)
 const asph=new THREE.MeshLambertMaterial({map:tex(256,256,(g,w,h)=>noiseFill(g,w,h,'#3c3f42',.25,9000),[2,80])});
 plane(HW*2,2880,asph,1400,0,0.15);
@@ -301,9 +322,42 @@ function makeLabel(){const t=tex(1024,190,g=>{g.fillStyle='rgba(10,16,24,.65)';g
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(makeLabel);
 
 // trees, hills, islands
-{const cone=new THREE.ConeGeometry(4,13,6);cone.translate(0,6.5,0);const im=new THREE.InstancedMesh(cone,lam(0x3d5638),900);const m=new THREE.Matrix4();let n=0;
- const bad=(s,l)=>(s>-1200&&s<3700&&l>-750&&l<520)||s<-2800||l>5900||(s>2900&&s<3400&&l>300&&l<800);
- while(n<900){const cs=rnd(-2700,9000),cl=rnd(-6000,5800);if(bad(cs,cl))continue;for(let k=0;k<18&&n<900;k++){const s=cs+rnd(-120,120),l=cl+rnd(-120,120);if(bad(s,l))continue;const sc=rnd(.7,1.4);m.makeScale(sc,sc*rnd(.8,1.3),sc);m.setPosition(l,0,-s);im.setMatrixAt(n++,m)}}scene.add(im)}
+// countryside of south-west Korea in winter: farm villages with blue, orange and green roofs, long rows of white vinyl
+// greenhouses, pine groves behind the houses and bare deciduous trees along roads and ditches. All instanced.
+{const bad=(s,l)=>(s>-1300&&s<3700&&l>-760&&l<540)||s<-2780||l>5900||(s>2900&&s<3400&&l>300&&l<800)||(s<-1200&&Math.abs(l)<170);
+ const m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),v=new THREE.Vector3(),sc=new THREE.Vector3(),col=new THREE.Color();
+ const inst=(geo,mat,n,c)=>{const im=new THREE.InstancedMesh(geo,mat,n);if(c)im.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(n*3),3);im.count=0;im.frustumCulled=false;scene.add(im);return im};
+ const put=(im,s,l,y,rot,sx,sy,sz,c)=>{if(im.count>=im.instanceMatrix.count)return;e.set(0,rot,0);q.setFromEuler(e);m.compose(v.set(l,y,-s),q,sc.set(sx,sy,sz));
+   im.setMatrixAt(im.count,m);if(c!=null)im.setColorAt(im.count,col.set(c));im.count++};
+ const roofG=new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-.55,0),new THREE.Vector2(.55,0),new THREE.Vector2(0,.42)]),{depth:1.08,bevelEnabled:false});roofG.translate(0,0,-.54);
+ const bodyG=new THREE.BoxGeometry(1,1,1);bodyG.translate(0,.5,0);
+ const ghG=new THREE.CylinderGeometry(1,1,1,14,1,true,-Math.PI/2,Math.PI);ghG.rotateX(-Math.PI/2);
+ const pineG=new THREE.ConeGeometry(1,1,7);pineG.translate(0,.5,0);
+ const bareG=new THREE.IcosahedronGeometry(1,1);bareG.translate(0,1,0);
+ const houses=inst(bodyG,new THREE.MeshLambertMaterial(),2600,1),roofs=inst(roofG,new THREE.MeshLambertMaterial(),2600,1);
+ const gh=inst(ghG,new THREE.MeshStandardMaterial({color:0xe6ecef,roughness:.22,metalness:0,transparent:true,opacity:.9,side:THREE.DoubleSide}),1400);
+ const pines=inst(pineG,new THREE.MeshLambertMaterial(),7000,1),bare=inst(bareG,new THREE.MeshLambertMaterial({flatShading:true}),5000,1);
+ const ROOF=[0x3d6a99,0x3d6a99,0x4a7fae,0xb0573c,0xc2703d,0x4d7a5a,0x6b6f73,0x8a3f35],WALL=[0xe8e4d8,0xd9d2c0,0xc9ccc8,0xeae6dc,0xbfb39a];
+ const pine=(s,l)=>{if(bad(s,l))return;const h=rnd(7,13);put(pines,s,l,0,0,h*.32,h,h*.32,[0x2d4630,0x34503a,0x283e2b,0x3b5536][Math.random()*4|0])};
+ const tree=(s,l)=>{if(bad(s,l))return;const r=rnd(2.2,4);put(bare,s,l,0,0,r,r*rnd(1.1,1.6),r,[0x6f6556,0x7a6f60,0x645b4f,0x837766][Math.random()*4|0])};
+ const village=(cs,cl,n)=>{const rot=rnd(0,Math.PI),ca=Math.cos(rot),sa=Math.sin(rot);
+   for(let i=0;i<n;i++){const a=rnd(-1,1)*(60+n*3),b=rnd(-1,1)*(30+n*1.5)*(1-Math.abs(a)/(120+n*6)),s=cs+a*ca-b*sa,l=cl+a*sa+b*ca;if(bad(s,l))continue;
+     const w=rnd(7,11),d=rnd(9,15),h=rnd(3.2,4.5),r=rot+(Math.random()<.5?0:Math.PI/2)+rnd(-.08,.08);
+     put(houses,s,l,0,r,w,h,d,WALL[Math.random()*WALL.length|0]);put(roofs,s,l,h,r,w,w*.6,d,ROOF[Math.random()*ROOF.length|0])}
+   // pine grove on the sheltered side, bare trees scattered between the houses
+   const gs=cs-sa*(70+n*2),gl=cl+ca*(70+n*2);for(let i=0;i<n*5;i++)pine(gs+rnd(-80,80),gl+rnd(-60,60));
+   for(let i=0;i<n*1.5;i++)tree(cs+rnd(-110,110),cl+rnd(-110,110));
+   // greenhouse blocks in the fields next to the village
+   for(let k=0;k<2+(Math.random()*3|0);k++){const bs=cs+rnd(-350,350),bl=cl+rnd(-350,350),gr=rot+(Math.random()<.5?0:Math.PI/2),len=rnd(45,90),rows=6+(Math.random()*10|0);
+     for(let j=0;j<rows;j++){const o=(j-rows/2)*9,s=bs-Math.sin(gr)*o,l=bl+Math.cos(gr)*o;if(!bad(s,l))put(gh,s,l,0,gr,3.4,2.9,len)}}};
+ // a few villages near the approach path so they pass under the nose, the rest spread over the plain
+ for(const[s,l,n]of[[-2450,620,34],[-2150,-820,28],[-1650,1150,40],[-2650,-1500,30],[-600,1350,36],[400,-1500,44],[1800,1250,30],[3300,-1100,38]])village(s,l,n);
+ for(let i=0;i<40;i++){const s=rnd(-2600,12000),l=rnd(-7000,5800);if(!bad(s,l))village(s,l,14+(Math.random()*30|0))}
+ // tree lines along field roads and loose groves
+ for(let i=0;i<90;i++){const s=rnd(-2700,12000),l=rnd(-7000,5800),a=Math.random()<.5?0:Math.PI/2,len=rnd(150,600);
+   for(let x=0;x<len;x+=rnd(7,13))(Math.random()<.75?tree:pine)(s+Math.cos(a)*x,l+Math.sin(a)*x)}
+ for(let i=0;i<70;i++){const s=rnd(-2700,12000),l=rnd(-7000,5800);for(let k=0;k<50;k++)pine(s+rnd(-90,90),l+rnd(-90,90))}
+ for(const im of[houses,roofs,gh,pines,bare]){im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true}}
 // hills: smooth ridged heightfields with vertex colours (winter forest on the slopes, bare brown on the crests)
 {const fbm=(x,y)=>{let v=0,a=1,f=1;for(let o=0;o<5;o++){v+=a*Math.sin(x*f*.9+Math.sin(y*f*.7+o*1.7)*1.3+o)*Math.cos(y*f*1.1-x*f*.3+o*2.3);a*=.5;f*=2.03}return v};
  const hillMat=new THREE.MeshLambertMaterial({vertexColors:true});
@@ -322,7 +376,18 @@ const ac=new THREE.Group();ac.rotation.order='YXZ';scene.add(ac);
 const model=new THREE.Group();model.position.y=0.15;ac.add(model);
 const blink={beacon:[],strobe:[]};
 {const std=(c,r=.45,m=.25,ds)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m,side:ds?THREE.DoubleSide:THREE.FrontSide});
- const wht=std(0xf3f5f7,.32,.3),belly=std(0xbac1c8,.4,.45),gry=std(0xb3bcc4,.42,.55,true),navy=std(0x2f4a66,.45,.25,true),dark=std(0x141a20,.12,.3),metal=std(0x7e8790,.3,.85),lip=std(0xe3e7ea,.25,.7);
+ // skin detail: faint lap joints and frame lines on the fuselage, panel seams and fastener rows on wing and tail
+ const fusTex=tex(1024,1024,(g,w,h)=>{g.fillStyle='#fff';g.fillRect(0,0,w,h);g.strokeStyle='rgba(60,70,80,.13)';g.lineWidth=1.5;
+   for(const u of[.13,.24,.37,.63,.76,.87]){g.beginPath();g.moveTo(u*w,0);g.lineTo(u*w,h);g.stroke()}
+   g.strokeStyle='rgba(60,70,80,.09)';for(let v=.47;v<.6;v+=.0045){g.beginPath();g.moveTo(0,v*h);g.lineTo(w,v*h);g.stroke()}
+   for(let i=0;i<5000;i++){g.fillStyle=`rgba(80,85,90,${Math.random()*.05})`;g.fillRect(Math.random()*w,Math.random()*h,2,2)}});
+ const panTex=tex(512,512,(g,w,h)=>{g.fillStyle='#fff';g.fillRect(0,0,w,h);g.strokeStyle='rgba(50,60,70,.18)';g.lineWidth=1.5;
+   for(const x of[0,190,330])g.strokeRect(x+.5,.5,(x?w-x:190),h);for(const y of[0,260])g.strokeRect(.5,y+.5,w,260);
+   g.fillStyle='rgba(50,60,70,.18)';for(let y=6;y<h;y+=10){g.fillRect(4,y,1.5,1.5);g.fillRect(194,y,1.5,1.5)}
+   for(let i=0;i<3000;i++){g.fillStyle=`rgba(70,75,80,${Math.random()*.06})`;g.fillRect(Math.random()*w,Math.random()*h,2,2)}},[.22,.22]);
+ // glossy white paint (clear coat over a near-dielectric base) reflects the sky like a real airframe
+ const wht=new THREE.MeshPhysicalMaterial({color:0xf3f5f7,map:fusTex,roughness:.28,metalness:.05,clearcoat:.8,clearcoatRoughness:.12}),
+   belly=std(0xbac1c8,.4,.45),gry=new THREE.MeshStandardMaterial({color:0xb3bcc4,map:panTex,roughness:.38,metalness:.6,side:THREE.DoubleSide}),navy=std(0x2f4a66,.45,.25,true),dark=std(0x141a20,.12,.3),metal=std(0x7e8790,.3,.85),lip=std(0xe3e7ea,.25,.7);
  const add=(geo,mat,x,y,z,rx=0,ry=0,rz=0,parent=model)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.set(rx,ry,rz);parent.add(m);return m};
  const shape=(pts,depth)=>{const sh=new THREE.Shape();pts.forEach(([x,y],i)=>i?sh.lineTo(x,y):sh.moveTo(x,y));return new THREE.ExtrudeGeometry(sh,{depth,bevelEnabled:false})};
  const lightSprite=(hex,size,x,y,z,parent=model)=>{const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,color:hex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));sp.scale.set(size,size,1);sp.position.set(x,y,z);parent.add(sp);return sp};
@@ -548,7 +613,7 @@ function step(dt){
   if(s.t%0.25<dt)s.trail.push([s.s,s.h]);
 }
 function touchdown(){
-  const s=st,vs=-s.dh;s.td={s:s.s,l:s.l,V:s.V,vs,th:s.th,phi:s.phi};
+  const s=st,vs=-s.dh;s.td={s:s.s,l:s.l,V:s.V,vs,th:s.th,phi:s.phi};s.shakeA=clamp(vs*.005,.006,.03);s.shakeT=.55;
   if(TOUCH&&!muted&&navigator.vibrate)navigator.vibrate(Math.round(clamp(80+vs*60,80,400)));
   if(s.s<-60)return fail('활주로 앞에 내렸습니다','활주로에 닿기 전에 땅에 닿았습니다. 추력을 조금 더 쓰거나 기수를 살짝 드세요.');
   if(s.s>RWY)return fail('활주로를 벗어나 내렸습니다','활주로 끝을 넘어서 접지했습니다.');
@@ -603,6 +668,46 @@ function tLay(){const vh=vhOf(),ph=H-vh;
   if(H>W){const z=Math.min(150,(W-20)*0.6/1.52,ph*0.42),mx=20+z*1.52;return{x:10,y:vh+10,z,mx,mw:W-mx-10}}
   const z=Math.min(ph-38,130),x=Math.max(W*.5-z*.76,stickSize()+24),mx=x+z*1.52+10;return{x,y:vh+6,z,mx,mw:Math.min(200,W-188-mx)}}
 function stickSize(){if(H<=W)return clamp(H*.32,96,132);const l=tLay();return clamp(H-(l.y+l.z+23)-26,100,140)}
+// ---------- post-processing: bloom, colour grade, lens fringe, vignette, grain (?lq=1 turns it off) ----------
+const head={x:0,y:0,r:0};
+const post=/[?&]lq=1/.test(location.search)?null:(()=>{try{
+  const W2=renderer.capabilities.isWebGL2,opt={format:THREE.RGBAFormat,type:THREE.UnsignedByteType};
+  const rt=(w,h,ms)=>{const t=ms&&W2?new THREE.WebGLMultisampleRenderTarget(w,h,opt):new THREE.WebGLRenderTarget(w,h,{...opt,depthBuffer:!!ms});if(ms&&W2)t.samples=TOUCH?2:4;return t};
+  let main,b1,b1b,b2,b2b,cw=0,ch=0;
+  const vs='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
+  const sm=(fs,u)=>new THREE.ShaderMaterial({uniforms:u,vertexShader:vs,fragmentShader:fs,depthTest:false,depthWrite:false,toneMapped:false});
+  const bright=sm('uniform sampler2D t;varying vec2 vUv;void main(){vec3 c=texture2D(t,vUv).rgb;float l=dot(c,vec3(.2126,.7152,.0722));gl_FragColor=vec4(c*smoothstep(.9,1.,l),1.);}',{t:{value:null}});
+  const blur=sm('uniform sampler2D t;uniform vec2 d;varying vec2 vUv;void main(){vec3 c=texture2D(t,vUv).rgb*.227;c+=(texture2D(t,vUv+d*1.3846).rgb+texture2D(t,vUv-d*1.3846).rgb)*.316;c+=(texture2D(t,vUv+d*3.2308).rgb+texture2D(t,vUv-d*3.2308).rgb)*.07;gl_FragColor=vec4(c,1.);}',{t:{value:null},d:{value:new THREE.Vector2()}});
+  const comp=sm(`uniform sampler2D t,b1,b2;uniform float time;uniform vec2 res;uniform vec4 win;varying vec2 vUv;
+    void main(){vec2 uv=vUv,cc=(uv-win.xy)/win.zw;float r2=dot(cc,cc);vec2 off=(uv-win.xy)*r2*.004;
+      vec3 c=vec3(texture2D(t,uv+off).r,texture2D(t,uv).g,texture2D(t,uv-off).b);
+      c+=texture2D(b1,uv).rgb*.35+texture2D(b2,uv).rgb*.4;
+      float l=dot(c,vec3(.2126,.7152,.0722));
+      c=mix(vec3(l),c,1.1);                                                     // a touch more colour
+      c=mix(c*vec3(.96,.99,1.05),c*vec3(1.04,1.,.95),smoothstep(.15,.85,l));    // cool shadows, warm highlights
+      c=clamp(c,0.,1.);c=mix(c,c*c*(3.-2.*c),.22);                              // gentle S-curve
+      c*=1.-r2*.42;
+      c+=(fract(sin(dot(uv*res+fract(time)*61.,vec2(12.9898,78.233)))*43758.5453)-.5)*.022;
+      gl_FragColor=vec4(c,1.);}`,{t:{value:null},b1:{value:null},b2:{value:null},time:{value:0},res:{value:new THREE.Vector2()},win:{value:new THREE.Vector4(.5,.5,.5,.5)}});
+  const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),bright),ps=new THREE.Scene(),pc=new THREE.OrthographicCamera(-1,1,1,-1,0,1);quad.frustumCulled=false;ps.add(quad);
+  const pass=(mat,target)=>{quad.material=mat;renderer.setRenderTarget(target);renderer.render(ps,pc)};
+  function size(){const w=Math.round(W*PR),h=Math.round(H*PR);if(w===cw&&h===ch)return;cw=w;ch=h;
+    for(const t of[main,b1,b1b,b2,b2b])t&&t.dispose();
+    main=rt(w,h,true);b1=rt(w>>2,h>>2);b1b=rt(w>>2,h>>2);b2=rt(w>>3,h>>3);b2b=rt(w>>3,h>>3);
+    for(const t of[b1,b1b,b2,b2b])t.texture.minFilter=t.texture.magFilter=THREE.LinearFilter}
+  return{render(vy,vh){size();
+    // scene into the off-screen frame, only the window part in cockpit view (the panel is drawn over the rest)
+    const y0=Math.round(vy*PR),hh=Math.round(vh*PR);
+    main.viewport.set(0,y0,cw,hh);main.scissor.set(0,y0,cw,hh);main.scissorTest=true;
+    renderer.setScissorTest(false);renderer.setRenderTarget(main);renderer.clear();renderer.render(scene,cam);
+    bright.uniforms.t.value=main.texture;pass(bright,b1);
+    for(const[a,b,w,h]of[[b1,b1b,cw>>2,ch>>2],[b2,b2b,cw>>3,ch>>3]]){
+      if(a===b2){blur.uniforms.t.value=b1.texture;blur.uniforms.d.value.set(0,0);pass(blur,b2)}
+      for(let i=0;i<2;i++){blur.uniforms.t.value=a.texture;blur.uniforms.d.value.set(1.5/w,0);pass(blur,b);blur.uniforms.t.value=b.texture;blur.uniforms.d.value.set(0,1.5/h);pass(blur,a)}}
+    const u=comp.uniforms;u.t.value=main.texture;u.b1.value=b1.texture;u.b2.value=b2.texture;u.time.value=performance.now()/1000;u.res.value.set(cw,ch);
+    u.win.value.set(.5,(vy+vh/2)/H,.5,vh/H*.5);
+    renderer.setViewport(0,0,W,H);pass(comp,null);renderer.setRenderTarget(null)}};
+}catch(e){console.warn('post-processing off',e);return null}})();
 function render(){
   const s=st;
   ac.position.copy(wp(s.s,s.l,s.h));ac.rotation.set(s.th,-s.psi,-s.phi);ac.updateMatrixWorld();birdsTick(s);
@@ -619,11 +724,14 @@ function render(){
   let shake=0;if(s.phase==='slide'&&s.V>3)shake=Math.min(0.012,s.V*0.00018);if(s.phase==='air'&&s.stall)shake=0.006;
   if(s.shakeT>0&&running&&!paused)shake=Math.max(shake,s.shakeA*Math.min(1,s.shakeT/.6));          // bird strike and engine surges
   else if(s.struck&&s.e1>.02&&s.phase==='air')shake=Math.max(shake,.003);                         // the dying engine rumbles through the airframe
+  let vy=0,vhh=H;
   if(view===0){
     model.visible=false;
-    cam.position.copy(ac.localToWorld(tmpV.set(-0.45,3.45,-17.3)));cam.quaternion.copy(ac.quaternion);
+    // the pilot's head: sinks under load, sways with sideforce and keeps the horizon a little more level than the airframe
+    if(running&&!paused){const k=Math.min(1,.06);head.y+=(clamp(-(s.nz-1)*.09,-.12,.12)-head.y)*k;head.x+=(clamp(s.beta*1.2,-.08,.08)-head.x)*k;head.r+=((s.phase==='air'?s.phi*.12:0)-head.r)*k}
+    cam.position.copy(ac.localToWorld(tmpV.set(-0.45+head.x,3.45+head.y,-17.3)));cam.quaternion.copy(ac.quaternion);cam.rotateZ(head.r);
     if(shake){cam.rotateX(rnd(-shake,shake));cam.rotateY(rnd(-shake,shake))}
-    cam.fov=46;const vh=vhOf();renderer.setViewport(0,H-vh,W,vh);renderer.setScissor(0,H-vh,W,vh);renderer.setScissorTest(true);cam.aspect=W/vh;
+    cam.fov=46;const vh=vhOf();vy=H-vh;vhh=vh;renderer.setViewport(0,H-vh,W,vh);renderer.setScissor(0,H-vh,W,vh);renderer.setScissorTest(true);cam.aspect=W/vh;
   }else{
     model.visible=true;renderer.setViewport(0,0,W,H);renderer.setScissorTest(false);cam.aspect=W/H;
     const tgt=ac.position.clone().add(tmpV.set(0,2,0));
@@ -632,7 +740,7 @@ function render(){
     else{cam.position.copy(wp(clamp(s.s+450,-6500,3400),-240,10));const d=cam.position.distanceTo(tgt);cam.fov=clamp(2*Math.atan(40/d)/DEG,3,50);cam.lookAt(tgt)}
   }
   cam.updateProjectionMatrix();sky.position.copy(cam.position);
-  renderer.render(scene,cam);
+  if(post)post.render(vy,vhh);else renderer.render(scene,cam);
   fpv=null;
   if(view===0&&s.phase==='air'){const v=tmpV.set(s.dl,s.dh,-s.ds).normalize().multiplyScalar(800).add(cam.position).project(cam);
     if(v.z<1)fpv=[(v.x+1)/2*W,(1-v.y)/2*vhOf()]}
