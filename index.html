@@ -2,7 +2,8 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d141c">
 <title>기억의 활주로</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
@@ -54,7 +55,24 @@ td{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.1)}td:last-child{text
 .bad{color:var(--warn)}
 #silence{font-family:"Noto Serif KR",serif;font-size:clamp(28px,5vw,40px);text-align:center;color:#fff}
 #silence small{display:block;font:16px "Noto Sans KR",sans-serif;color:var(--mute);margin-top:12px}
-@media(max-width:700px){#hud{top:106px;font-size:12px;padding:8px 10px}#hud b{font-size:14px}#help{display:none}#call{font-size:28px}#warn{font-size:17px;top:auto;bottom:200px}#pad{grid-template-columns:repeat(3,52px)}#pad button{height:46px}}
+@media(max-width:700px){#hud{top:76px;font-size:12px;padding:8px 10px}#hud b{font-size:14px}#help{display:none}#call{font-size:28px}#warn{font-size:17px}#pad{grid-template-columns:repeat(3,52px)}#pad button{height:46px}
+  #radio{top:74px;font-size:13px;padding:8px 10px}#radio small{display:none}body.radio #hud{top:176px}}
+/* short landscape phones: compact readout on the left, radio on the right so neither covers the stick */
+@media(max-height:500px) and (min-width:701px){#hud{top:72px;font-size:11px;padding:6px 9px;gap:0 10px}#hud b{font-size:12.5px}#help{display:none}
+  #radio{top:72px;left:auto;right:12px;transform:none;width:min(440px,52vw);font-size:13px;padding:8px 10px}#radio small{display:none}body.radio #hud{top:72px}#call{font-size:28px}#warn{font-size:17px}}
+/* touch screens: analog stick bottom-left, thrust / rudder trim / utility buttons bottom-right */
+#stick,#tpad{display:none}
+body.touch #pad,body.touch #help{display:none}
+body.touch #stick{display:block;position:fixed;left:calc(12px + env(safe-area-inset-left));bottom:calc(12px + env(safe-area-inset-bottom));width:var(--st,132px);height:var(--st,132px);border-radius:50%;background:rgba(10,16,24,.55);border:1px solid rgba(255,255,255,.28);touch-action:none;user-select:none;-webkit-user-select:none}
+#knob{position:absolute;left:50%;top:50%;width:44%;height:44%;margin:-22% 0 0 -22%;border-radius:50%;background:rgba(230,238,245,.85);box-shadow:0 2px 8px rgba(0,0,0,.5);pointer-events:none}
+#stick span{position:absolute;font-size:10px;color:var(--mute);pointer-events:none;white-space:nowrap}
+#stick .t{top:4px;left:50%;transform:translateX(-50%)}#stick .b{bottom:4px;left:50%;transform:translateX(-50%)}#stick .l{left:5px;top:50%;transform:translateY(-50%)}#stick .r{right:5px;top:50%;transform:translateY(-50%)}
+body.touch #tpad{display:flex;flex-direction:column;gap:6px;position:fixed;right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));width:164px}
+#tpad div{display:flex;gap:6px}
+#tpad button{flex:1;height:48px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(10,16,24,.62);color:#fff;font:500 14px "Noto Sans KR",sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;padding:0}
+#tpad button.sm{height:36px;font-size:12px}
+#tpad button.on{background:rgba(255,255,255,.22)}
+body.touch .kb,body:not(.touch) .tc{display:none}
 </style>
 </head>
 <body>
@@ -80,6 +98,12 @@ td{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.1)}td:last-child{text
   <button data-k="thrDn">추력 −</button><button data-k="down">기수 ▼</button><button data-k="thrUp">추력 +</button>
   <button id="bView" class="sm">시점</button><button id="bMute" class="sm">소리 끔</button><button id="bPause" class="sm">정지</button>
 </div>
+<div id="stick" aria-label="조종간: 위아래로 기수, 좌우로 선회"><span class="t">기수 ▲</span><span class="b">기수 ▼</span><span class="l">◀</span><span class="r">▶</span><div id="knob"></div></div>
+<div id="tpad">
+  <div id="tUtil"></div>
+  <div><button data-k="thrDn">추력 −</button><button data-k="thrUp">추력 +</button></div>
+  <div><button data-k="yawL">◀ 방향타</button><button data-k="yawR">방향타 ▶</button></div>
+</div>
 
 <div class="ov on" id="intro"><div class="card">
   <svg class="ribbon" viewBox="0 0 34 46" aria-hidden="true"><path d="M17 4c-6 0-9 5-7 11l-8 27 7-3 4 6 4-16 4 16 4-6 7 3-8-27c2-6-1-11-7-11z" fill="#eef2f5"/><path d="M17 9c-3 0-4 3-3 6l3 8 3-8c1-3 0-6-3-6z" fill="#0d141c"/></svg>
@@ -90,8 +114,9 @@ td{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.1)}td:last-child{text
   <p><b>날씨</b> · 사고 당일과 같은 겨울 아침 9시 무렵입니다. 하늘은 맑고 바람은 거의 없으며(약 1 m/s), 해가 남동쪽 낮은 곳(왼쪽 앞)에 떠 있습니다.</p>
   <p><b>목표</b> · 활주로 위에, 날개를 수평으로, 분당 700피트(fpm) 이하로 부드럽게 동체착륙하세요. 이 활주로 끝에는 둔덕이 없습니다.</p>
   <ul class="k mute">
-    <li><kbd>↑</kbd> <kbd>↓</kbd> 기수, <kbd>←</kbd> <kbd>→</kbd> 기울여 선회, <kbd>Q</kbd> <kbd>E</kbd> 방향타, <kbd>Z</kbd> <kbd>X</kbd> 추력. 휴대폰은 오른쪽 아래 버튼.</li>
-    <li>오른쪽 엔진만 돌기 때문에 기수가 왼쪽으로 돌아가려 합니다. <kbd>E</kbd>로 방향타 트림을 오른쪽에 맞춰 두세요(계기판의 초록 눈금). 추력을 바꾸면 필요한 트림도 바뀝니다.</li>
+    <li class="kb"><kbd>↑</kbd> <kbd>↓</kbd> 기수, <kbd>←</kbd> <kbd>→</kbd> 기울여 선회, <kbd>Q</kbd> <kbd>E</kbd> 방향타, <kbd>Z</kbd> <kbd>X</kbd> 추력.</li>
+    <li class="tc">왼쪽 아래 조종간을 끌어 위아래로 기수, 좌우로 선회합니다. 오른쪽 아래 버튼은 추력과 방향타 트림입니다. 세로 화면을 권장합니다.</li>
+    <li>오른쪽 엔진만 돌기 때문에 기수가 왼쪽으로 돌아가려 합니다. <span class="kb"><kbd>E</kbd></span><span class="tc">「방향타 ▶」</span>로 방향타 트림을 오른쪽에 맞춰 두세요(계기판의 초록 눈금). 추력을 바꾸면 필요한 트림도 바뀝니다.</li>
     <li>관제탑과의 무선 교신이 자막과 음성으로 나옵니다. 호출부호는 가상입니다.</li>
     <li>활주로 왼쪽 등 4개(PAPI)가 흰색 2개·빨간색 2개면 정상 경로입니다. 초록 원은 비행기가 실제로 향하는 곳입니다.</li>
     <li>계기판 아래 분홍 마름모는 활주로 중심선 쪽을 가리킵니다. 처음에는 중심선 오른쪽에서 시작하니 살짝 왼쪽으로 맞춰 들어가세요.</li>
@@ -130,10 +155,13 @@ const keys={up:0,down:0,left:0,right:0,yawL:0,yawR:0,thrUp:0,thrDn:0};
 const wp=(s,l,h)=>new THREE.Vector3(l,h,-s);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rnd=(a,b)=>a+Math.random()*(b-a);
+// phones and tablets get the analog stick layout, a lighter render and a half-height cockpit view in portrait
+const TOUCH=matchMedia('(pointer:coarse)').matches||/[?&]touch=1/.test(location.search);
+if(TOUCH){document.body.classList.add('touch');for(const id of['bView','bMute','bPause'])$('tUtil').appendChild($(id))}
 
 // ---------- renderer & scene ----------
 const renderer=new THREE.WebGLRenderer({canvas:$('gl'),antialias:true,logarithmicDepthBuffer:true});
-renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));
+renderer.setPixelRatio(Math.min(TOUCH?1.5:2,devicePixelRatio||1));
 const PR=renderer.getPixelRatio();
 const scene=new THREE.Scene();
 // 2024-12-29 about 09:00 KST at Muan: clear, good visibility, wind about 1 m/s.
@@ -161,7 +189,7 @@ scene.add(new THREE.HemisphereLight(0xd6e2f0,0x5e5848,0.7));
 const sun=new THREE.DirectionalLight(0xffe0b4,1.05);sun.position.copy(SUN_DIR).multiplyScalar(1000);scene.add(sun);scene.add(sun.target);
 // real shadows: an orthographic shadow box that follows the aircraft along the sun line
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-0.0004;
+sun.castShadow=true;sun.shadow.mapSize.set(TOUCH?1024:2048,TOUCH?1024:2048);sun.shadow.bias=-0.0004;
 Object.assign(sun.shadow.camera,{left:-70,right:70,top:70,bottom:-70,near:10,far:4500});
 
 // ground: winter rice paddies
@@ -365,6 +393,7 @@ function step(dt){
 }
 function touchdown(){
   const s=st,vs=-s.dh;s.td={s:s.s,l:s.l,V:s.V,vs,th:s.th,phi:s.phi};
+  if(TOUCH&&!muted&&navigator.vibrate)navigator.vibrate(Math.round(clamp(80+vs*60,80,400)));
   if(s.s<-60)return fail('활주로 앞에 내렸습니다','활주로에 닿기 전에 땅에 닿았습니다. 추력을 조금 더 쓰거나 기수를 살짝 드세요.');
   if(s.s>RWY)return fail('활주로를 벗어나 내렸습니다','활주로 끝을 넘어서 접지했습니다.');
   if(Math.abs(s.l)>HW+5)return fail('활주로 옆에 내렸습니다',`중심선에서 ${Math.round(Math.abs(s.l))} m ${s.l>0?'오른쪽':'왼쪽'}에 접지했습니다. 계기판의 분홍 마름모를 가운데로 맞추세요.`);
@@ -410,7 +439,12 @@ function fx(dt){
 }
 
 // ---------- render ----------
-const vhOf=()=>Math.round(H*0.62);
+const vhOf=()=>Math.round(H*(TOUCH&&H>W?0.5:0.62));
+// touch cockpit panel: PFD plus a small engine/trim box; in portrait they sit above the controls, in landscape between them
+function tLay(){const vh=vhOf(),ph=H-vh;
+  if(H>W){const z=Math.min(150,(W-20)*0.6/1.52,ph*0.42),mx=20+z*1.52;return{x:10,y:vh+10,z,mx,mw:W-mx-10}}
+  const z=Math.min(ph-38,130),x=Math.max(W*.5-z*.76,stickSize()+24),mx=x+z*1.52+10;return{x,y:vh+6,z,mx,mw:Math.min(200,W-188-mx)}}
+function stickSize(){if(H<=W)return clamp(H*.32,96,132);const l=tLay();return clamp(H-(l.y+l.z+23)-26,100,140)}
 function render(){
   const s=st;
   ac.position.copy(wp(s.s,s.l,s.h));ac.rotation.set(s.th,-s.psi,-s.phi);ac.updateMatrixWorld();
@@ -453,8 +487,10 @@ function flare(){
   const cx=W/2,cy=vh/2;for(const[t,r,a]of[[.35,18,.10],[.6,34,.06],[1.25,26,.08],[1.55,60,.04]]){const gx=x+(cx-x)*t*2,gy=y+(cy-y)*t*2;g=ctx.createRadialGradient(gx,gy,0,gx,gy,r);g.addColorStop(0,`rgba(190,220,255,${a})`);g.addColorStop(1,'rgba(190,220,255,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(gx,gy,r,0,7);ctx.fill()}
   ctx.restore();
 }
+let stickPx='';
 function overlay(){
   ctx.clearRect(0,0,W,H);flare();
+  if(TOUCH){const ss=Math.round(stickSize())+'px';if(ss!==stickPx){stickPx=ss;document.body.style.setProperty('--st',ss)}}
   if(view===0)cockpit();
   profile();
 }
@@ -467,6 +503,7 @@ function cockpit(){
   ctx.beginPath();ctx.moveTo(W,0);ctx.lineTo(W*.93,0);ctx.lineTo(W*.975,vh);ctx.lineTo(W,vh);ctx.fill();
   ctx.beginPath();ctx.moveTo(0,vh);ctx.lineTo(0,vh-24);ctx.quadraticCurveTo(W/2,vh-58,W,vh-24);ctx.lineTo(W,vh);ctx.fill();
   const g=ctx.createLinearGradient(0,vh,0,H);g.addColorStop(0,'#262c32');g.addColorStop(1,'#171b1f');ctx.fillStyle=g;ctx.fillRect(0,vh,W,H-vh);
+  if(TOUCH){const l=tLay();pfd(l.x,l.y,l.z,true);if(l.mw>96)miniEng(l.mx,l.y,l.mw,l.z+23);return}
   const ph=H-vh,narrow=W<700,z=Math.max(110,Math.min(ph-24,300,(W-(narrow?200:430))/1.52));
   pfd(14,vh+12,z);
   const ex0=14+z*1.52+18,ew=W-ex0-215;
@@ -480,7 +517,7 @@ function tape(x,y,w,h,val,step,px,fmt){
   ctx.fillStyle='#000';ctx.strokeStyle='#fff';ctx.fillRect(x+2,mid-12,w-4,24);ctx.strokeRect(x+2,mid-12,w-4,24);
   ctx.fillStyle='#fff';ctx.font='700 14px "Noto Sans KR",sans-serif';ctx.fillText(fmt(Math.round(val)),x+w/2,mid+5);ctx.restore();
 }
-function pfd(x,y,z){
+function pfd(x,y,z,compact){
   const s=st,k=z/40,aw=z*0.9,ax=x+z*0.3,acx=ax+aw/2,acy=y+z*0.44,ah=z*0.78;
   ctx.fillStyle='#000';ctx.fillRect(x,y,z*1.52,z);
   ctx.save();ctx.beginPath();ctx.rect(ax,y+4,aw,ah);ctx.clip();
@@ -503,11 +540,15 @@ function pfd(x,y,z){
   for(const d of[-2,-1,1,2]){ctx.beginPath();ctx.arc(acx+d*sp,dy,2.5,0,7);ctx.fill()}ctx.fillRect(acx-1,dy-7,2,14);
   if(s.s<RWY){const dx=acx-clamp(s.l/25,-2.4,2.4)*sp;ctx.fillStyle='#ff6bd6';ctx.beginPath();ctx.moveTo(dx,dy-7);ctx.lineTo(dx+6,dy);ctx.lineTo(dx,dy+7);ctx.lineTo(dx-6,dy);ctx.fill()}
   ctx.fillStyle='#cfd6dc';ctx.font='12px "Noto Sans KR",sans-serif';ctx.textAlign='center';
-  ctx.fillText('방위 '+String(Math.round((HDG0+s.psi/DEG+360)%360)).padStart(3,'0')+'°',acx,y+z-6);
+  const hdg='방위 '+String(Math.round((HDG0+s.psi/DEG+360)%360)).padStart(3,'0')+'°';
+  if(!compact)ctx.fillText(hdg,acx,y+z-6);
   tape(x+2,y+4,z*.26,z-8,s.V*1.944,10,z/9,v=>v);
   tape(ax+aw+4,y+4,z*.3,z-8,s.h*3.281,100,z/7,v=>v);
-  const vs=s.phase==='air'?-s.dh*196.85:0;
-  ctx.fillStyle=s.h<60&&vs>700?'#ff5a4e':'#cfd6dc';ctx.fillText(Math.round(vs)+' fpm',ax+aw+4+z*.15,y+z-10);ctx.fillStyle='#cfd6dc';ctx.fillText('kt',x+2+z*.13,y+z-10);ctx.textAlign='left';
+  const vs=s.phase==='air'?-s.dh*196.85:0,vsCol=s.h<60&&vs>700?'#ff5a4e':'#cfd6dc';
+  if(compact){// small screens: heading and sink rate on their own line under the display
+    const w=z*1.52;ctx.fillStyle='#000';ctx.fillRect(x,y+z+3,w,20);ctx.font='12px "Noto Sans KR",sans-serif';
+    ctx.textAlign='left';ctx.fillStyle='#cfd6dc';ctx.fillText(hdg,x+6,y+z+17);ctx.textAlign='right';ctx.fillStyle=vsCol;ctx.fillText('강하 '+Math.round(vs)+' fpm',x+w-6,y+z+17);ctx.textAlign='left';return}
+  ctx.fillStyle=vsCol;ctx.fillText(Math.round(vs)+' fpm',ax+aw+4+z*.15,y+z-10);ctx.fillStyle='#cfd6dc';ctx.fillText('kt',x+2+z*.13,y+z-10);ctx.textAlign='left';
 }
 function engines(x,y,w,h){
   const s=st;ctx.fillStyle='#000';ctx.fillRect(x,y,w,h);
@@ -523,6 +564,17 @@ function engines(x,y,w,h){
     ctx.fillStyle='#ff5a4e';ctx.fillText('작동 불가',x+80,ly+20);ctx.fillStyle='#9fb0bf';ctx.fillText('플랩  0',x+12,ly+42)}
   rudderBar(x+12,y+h-18,w-24);
 }
+// compact engine + trim box for phones
+function miniEng(x,y,w,h){
+  const s=st,f='"Noto Sans KR",sans-serif';ctx.fillStyle='#000';ctx.fillRect(x,y,w,h);ctx.textAlign='left';
+  ctx.font='700 12px '+f;ctx.fillStyle='#ff3b30';ctx.fillText('엔진 1 고장',x+8,y+18);
+  ctx.font='12px '+f;ctx.fillStyle='#9fb0bf';ctx.fillText('엔진 2 추력',x+8,y+38);
+  ctx.font='700 13px '+f;ctx.fillStyle='#fff';ctx.textAlign='right';ctx.fillText(Math.round(s.thr*100)+'%',x+w-8,y+38);ctx.textAlign='left';
+  const bw=w-16;ctx.fillStyle='#2a2f35';ctx.fillRect(x+8,y+45,bw,8);ctx.fillStyle='#e8f0f6';ctx.fillRect(x+8,y+45,bw*s.thr,8);
+  ctx.fillStyle='#4fd1ff';ctx.fillRect(x+8+bw*s.cmd-1.5,y+41,3,16);
+  if(h>=112){ctx.font='12px '+f;ctx.fillStyle='#ff5a4e';ctx.fillText('기어 ✕ · 플랩 0',x+8,y+76)}
+  rudderBar(x+8,y+h-14,w-16);
+}
 // rudder trim: needle = trim, tick = what cancels the running engine's yaw right now
 function rudderBar(x,y,w){
   const s=st,c=x+w/2,need=clamp(1.4*s.thr/2,-1,1);
@@ -532,7 +584,7 @@ function rudderBar(x,y,w){
   ctx.fillStyle='#fff';ctx.beginPath();const px=c+s.rud*w/2;ctx.moveTo(px,y+8);ctx.lineTo(px-5,y+15);ctx.lineTo(px+5,y+15);ctx.fill();
 }
 function profile(){
-  const s=st,x0=14,y0=10,w=W-28,h=90,xmin=-7500,xmax=4300,hmax=420;
+  const s=st,nar=W<700||H<500,x0=nar?8:14,y0=nar?6:10,w=W-x0*2,h=nar?60:90,xmin=-7500,xmax=4300,hmax=420;
   const PX=x=>x0+(x-xmin)/(xmax-xmin)*w,PY=a=>y0+h-8-a/hmax*(h-16);
   ctx.fillStyle='rgba(8,12,18,.55)';ctx.beginPath();ctx.rect(x0,y0,w,h);ctx.fill();
   ctx.strokeStyle='rgba(255,255,255,.3)';ctx.setLineDash([4,4]);ctx.lineWidth=1;
@@ -541,7 +593,7 @@ function profile(){
   ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(PX(BERM),PY(0)-5,3,0,7);ctx.fill();
   ctx.strokeStyle='#9fd3ff';ctx.lineWidth=1.5;ctx.beginPath();s.trail.forEach(([a,b],i)=>i?ctx.lineTo(PX(a),PY(b)):ctx.moveTo(PX(a),PY(b)));ctx.lineTo(PX(s.s),PY(s.h));ctx.stroke();
   ctx.fillStyle='#9fd3ff';ctx.beginPath();ctx.arc(PX(s.s),PY(s.h),4,0,7);ctx.fill();
-  ctx.fillStyle='rgba(255,255,255,.75)';ctx.font='12px "Noto Sans KR",sans-serif';ctx.fillText('접근 경로 (점선: 3° 기준선) · 시점: '+VIEWS[view]+' · 12월 29일 오전 9시 무렵, 맑음, 바람 약 1 m/s',x0+10,y0+16);
+  ctx.fillStyle='rgba(255,255,255,.75)';ctx.font='12px "Noto Sans KR",sans-serif';ctx.fillText(nar?'접근 경로 · 시점: '+VIEWS[view]:'접근 경로 (점선: 3° 기준선) · 시점: '+VIEWS[view]+' · 12월 29일 오전 9시 무렵, 맑음, 바람 약 1 m/s',x0+8,y0+15);
   ctx.textAlign='center';ctx.fillText('활주로 19',PX(RWY/2),PY(0)-8);ctx.textAlign='left';
 }
 function hud(){
@@ -553,6 +605,7 @@ function hud(){
   set('hDist',s.s<0?(-s.s/1000).toFixed(2)+' km':s.s<=RWY?'활주로 위':'활주로 지남');
   set('hLat',Math.abs(s.l)<2?'중앙':Math.round(Math.abs(s.l))+' m '+(s.l>0?'오른쪽':'왼쪽'));
   const blink=(s.t*4|0)%2;
+  if(TOUCH){const wt=(view===0?vhOf()-40:Math.round(H*.55))+'px';if($('warn').style.top!==wt)$('warn').style.top=wt}
   $('warn').textContent=s.phase!=='air'||!blink?'':s.stall?'실속 경고 — 기수를 내리세요':s.h<60&&vs>700?'강하율이 큽니다':s.h<20&&Math.abs(s.phi)>8*DEG?'날개를 수평으로':'';
 }
 
@@ -632,7 +685,9 @@ function loop(t){
   requestAnimationFrame(loop);
 }
 function setView(v){view=v;$('hud').style.display=v===0?'none':''}
-function start(){['intro','result','pause'].forEach(i=>$(i).classList.remove('on'));initAudio();if(AC&&AC.state==='suspended')AC.resume();reset();running=true;paused=false}
+function start(){['intro','result','pause'].forEach(i=>$(i).classList.remove('on'));initAudio();if(AC&&AC.state==='suspended')AC.resume();
+  // mobile Safari only lets speech start from a tap, so speak an empty line now to unlock the radio voices
+  if(window.speechSynthesis&&!start.unlocked){start.unlocked=1;try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}}reset();running=true;paused=false}
 function setPause(p){if(!running)return;paused=p;$('pause').classList.toggle('on',p)}
 function toggleMute(){muted=!muted;$('bMute').textContent=muted?'소리 켬':'소리 끔';if(muted&&window.speechSynthesis)speechSynthesis.cancel()}
 $('bStart').onclick=start;$('bAgain').onclick=start;$('bRestart2').onclick=start;
@@ -647,9 +702,18 @@ addEventListener('keydown',e=>{if(km[e.code]){keys[km[e.code]]=1;e.preventDefaul
   if(e.code==='KeyM')toggleMute();
   if(e.code==='KeyR'&&(running||$('result').classList.contains('on')))start()});
 addEventListener('keyup',e=>{if(km[e.code])keys[km[e.code]]=0});
-for(const b of document.querySelectorAll('#pad button[data-k]')){const k=b.dataset.k;
-  b.addEventListener('pointerdown',e=>{keys[k]=1;b.setPointerCapture(e.pointerId);e.preventDefault()});
-  for(const ev of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>keys[k]=0)}
+for(const b of document.querySelectorAll('#pad button[data-k],#tpad button[data-k]')){const k=b.dataset.k;
+  b.addEventListener('pointerdown',e=>{keys[k]=1;b.classList.add('on');b.setPointerCapture(e.pointerId);e.preventDefault()});
+  for(const ev of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>{keys[k]=0;b.classList.remove('on')})}
+// analog stick: up = nose up, sideways = bank; small dead zone in the middle
+{const el=$('stick'),kn=$('knob');let id=null;
+  const set=(x,y)=>{const dz=.12,f=v=>Math.abs(v)<dz?0:Math.sign(v)*(Math.abs(v)-dz)/(1-dz);
+    keys.right=Math.max(0,f(x));keys.left=Math.max(0,-f(x));keys.up=Math.max(0,-f(y));keys.down=Math.max(0,f(y));
+    kn.style.transform=`translate(${x*64}%,${y*64}%)`};// knob is 44% of the stick, so 64% of its own size reaches the rim
+  const mv=e=>{if(e.pointerId!==id)return;const r=el.getBoundingClientRect(),R=r.width/2;let x=(e.clientX-r.left-R)/R,y=(e.clientY-r.top-R)/R;const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}set(x,y);e.preventDefault()};
+  el.addEventListener('pointerdown',e=>{id=e.pointerId;try{el.setPointerCapture(id)}catch(_){}mv(e)});
+  el.addEventListener('pointermove',mv);
+  for(const ev of['pointerup','pointercancel','lostpointercapture'])el.addEventListener(ev,e=>{if(e.pointerId!==id)return;id=null;set(0,0)})}
 addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
 reset();setView(0);requestAnimationFrame(loop);
 }
