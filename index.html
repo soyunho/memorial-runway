@@ -145,17 +145,25 @@ scene.add(new THREE.HemisphereLight(0xdfe8f0,0x5a5a48,0.85));
 const sun=new THREE.DirectionalLight(0xfff1dc,0.8);sun.position.set(-770,300,-640);scene.add(sun);
 
 // ground: winter rice paddies
-const fieldTex=tex(1024,1024,(g,w,h)=>{g.fillStyle='#7a7656';g.fillRect(0,0,w,h);const cols=['#7d7a55','#8b8562','#6d7850','#958b67','#66704b','#857a5a','#8f8a6a'];
+const fieldTex=tex(1024,1024,(g,w,h)=>{g.fillStyle='#8a8062';g.fillRect(0,0,w,h);const cols=['#8f8566','#9a8d6a','#857b5c','#a39675','#7d7656','#958a68','#76784f','#8a8060','#6f7550'];
   for(let y=0;y<h;){const rh=50+Math.random()*110;for(let x=0;x<w;){const rw=70+Math.random()*190;g.fillStyle=cols[Math.random()*cols.length|0];g.fillRect(x+2,y+2,rw-4,rh-4);g.strokeStyle='rgba(0,0,0,.07)';for(let k=5;k<rh;k+=5){g.beginPath();g.moveTo(x,y+k);g.lineTo(x+rw,y+k);g.stroke()}x+=rw}y+=rh}},[40,40]);
 plane(64000,64000,new THREE.MeshLambertMaterial({map:fieldTex}),0,0,0);
-plane(5600,1000,new THREE.MeshLambertMaterial({map:tex(256,256,(g,w,h)=>noiseFill(g,w,h,'#74805a',.18,5000),[60,12])}),1400,-150,0.05);
-// sea to the west (right of the approach) and tidal flats
-plane(1400,64000,lam(0x847b69),0,2600,0.07);
-const sea=plane(30000,64000,new THREE.MeshPhongMaterial({color:0x56707e,specular:0x667788,shininess:60}),0,18200,0.09);
+// airfield grass: dry winter tan (from aerial photos)
+plane(4000,900,new THREE.MeshLambertMaterial({map:tex(256,256,(g,w,h)=>noiseFill(g,w,h,'#9a8f6c',.18,5000),[60,14])}),1400,-120,0.05);
+// water: a bay north of the airport (under the runway 19 approach), coast further west, tidal flats along it
+const seaMat=new THREE.MeshPhongMaterial({color:0x56707e,specular:0x667788,shininess:60});
+plane(64000,500,lam(0x847b69),-3100,0,0.07);
+plane(64000,30000,seaMat,-18300,0,0.09);
+plane(1000,33000,lam(0x847b69),13500,6500,0.07);
+plane(26000,33000,seaMat,13500,20000,0.09);
+// west side: road parallel to the runway, a small village, and a reservoir to the south-west
+plane(18,9000,lam(0x5a5c5e),1500,470,0.1);
+plane(420,320,seaMat,3150,560,0.1);
+for(let i=0;i<26;i++){const b=new THREE.Mesh(new THREE.BoxGeometry(rnd(8,14),rnd(5,8),rnd(10,18)),lam([0xc9c4b8,0x9fa7ae,0xb07a5a,0x7f8f9c][i%4]));b.position.copy(wp(rnd(-600,300),rnd(600,900),3));b.rotation.y=rnd(0,.4);scene.add(b)}
 // runway 19 (threshold at s=0, landing toward +s)
 const asph=new THREE.MeshLambertMaterial({map:tex(256,256,(g,w,h)=>noiseFill(g,w,h,'#3c3f42',.25,9000),[2,80])});
 plane(HW*2,2880,asph,1400,0,0.15);
-const white=lam(0xe6e8ea);
+const white=lam(0xc4c7ca);
 const mark=(s0,s1,l0,l1)=>plane(Math.abs(l1-l0),Math.abs(s1-s0),white,(s0+s1)/2,(l0+l1)/2,0.18);
 for(let j=0;j<6;j++)for(const sd of[-1,1]){mark(6,36,sd*(2+j*3.3),sd*(3.8+j*3.3));mark(RWY-36,RWY-6,sd*(2+j*3.3),sd*(3.8+j*3.3))}
 for(let x=90;x<RWY-90;x+=50)mark(x,x+30,-0.45,0.45);
@@ -165,13 +173,18 @@ const numTex=t=>tex(256,512,(g)=>{g.fillStyle='#e6e8ea';g.font='bold 300px Arial
 const n19=new THREE.Mesh(new THREE.PlaneGeometry(10,20),new THREE.MeshLambertMaterial({map:numTex('19'),transparent:true}));n19.rotation.x=-Math.PI/2;n19.position.copy(wp(58,0,0.19));scene.add(n19);
 const n01=n19.clone();n01.material=new THREE.MeshLambertMaterial({map:numTex('01'),transparent:true});n01.rotation.set(-Math.PI/2,0,Math.PI);n01.position.copy(wp(RWY-58,0,0.19));scene.add(n01);
 // taxiway, apron, terminal, tower, hangars (east side = left)
-const twy=lam(0x4a4d50);plane(23,2800,twy,1400,-180,0.12);for(const s of[120,1350,2680])plane(160,23,twy,s,-100,0.12);
-plane(380,260,lam(0x6e7175),1350,-390,0.12);
+// parallel taxiway on the east (left on approach to 19), end connectors, two links to the apron near the north end
+const twy=lam(0x8d8f8c);plane(23,2860,twy,1400,-190,0.12);
+for(const s of[-40,RWY+40])plane(200,30,twy,s,-100,0.12);
+for(const s of[380,640])plane(190,23,twy,s,-95,0.12);
+plane(300,560,lam(0xa6a8a6),560,-360,0.12);
 const box=(w,h,d,c,s,l)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),lam(c));m.position.copy(wp(s,l,h/2));scene.add(m);return m};
-box(60,16,280,0xd5d8db,1350,-560);box(64,4,284,0x8e969d,1350,-560).position.y=17;
-const tower=new THREE.Mesh(new THREE.CylinderGeometry(3.5,4.5,36,12),lam(0xd9dcdf));tower.position.copy(wp(1700,-470,18));scene.add(tower);
-const cab=new THREE.Mesh(new THREE.CylinderGeometry(7,6,6,12),lam(0x33424e));cab.position.copy(wp(1700,-470,39));scene.add(cab);
-box(70,22,60,0xb9bfc4,2250,-470);box(70,22,60,0xb9bfc4,2330,-470);
+// terminal (teal roof) beside the apron, control tower and support buildings
+box(70,16,300,0xd5d8db,540,-560);box(76,5,306,0x5f9a8e,540,-560).position.y=18;
+box(40,10,80,0xc9cdd0,820,-560);box(40,8,60,0xc9cdd0,300,-560);
+const tower=new THREE.Mesh(new THREE.CylinderGeometry(3.5,4.5,36,12),lam(0xd9dcdf));tower.position.copy(wp(960,-470,18));scene.add(tower);
+const cab=new THREE.Mesh(new THREE.CylinderGeometry(7,6,6,12),lam(0x33424e));cab.position.copy(wp(960,-470,39));scene.add(cab);
+box(60,18,50,0xb9bfc4,1150,-420);box(40,10,40,0x6d8fb0,1230,-430);
 
 // lights (points that stay visible at distance)
 const glow=tex(64,64,g=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.3,'rgba(255,255,255,.85)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,64,64)});
@@ -182,7 +195,7 @@ const L=[];
 for(let s=0;s<=RWY;s+=60)for(const sd of[-1,1])L.push([s,sd*23.5,0.4,s>=RWY-600?'#ffcf8a':'#fff6d8']);
 for(let l=-22;l<=22;l+=3){L.push([-1,l,0.4,'#5dff8a']);L.push([RWY+1,l,0.4,'#ff4a3d'])}
 for(let s=-900;s<0;s+=30){L.push([s,0,1+(-s/900)*5,'#fffbe6']);if(s===-300)for(let l=-15;l<=15;l+=3)L.push([s,l,2.7,'#fffbe6'])}
-lights(L,5);
+const rl=lights(L,3.5);{const c=rl.geometry.attributes.color;for(let i=0;i<c.count;i++)c.setXYZ(i,c.getX(i)*.6,c.getY(i)*.6,c.getZ(i)*.6)}
 const papi=lights([0,1,2,3].map(i=>[300,-36-i*9,1,'#ffffff']),9);
 const PAPI_T=[3.5,3.17,2.83,2.5];
 
@@ -197,7 +210,8 @@ function makeLabel(){const t=tex(1024,190,g=>{g.fillStyle='rgba(10,16,24,.65)';g
 
 // trees, hills, islands
 {const cone=new THREE.ConeGeometry(4,13,6);cone.translate(0,6.5,0);const im=new THREE.InstancedMesh(cone,lam(0x3d5638),900);const m=new THREE.Matrix4();let n=0;
- while(n<900){const cs=rnd(-9000,9000),cl=rnd(-6000,2000);if(cs>-1200&&cs<3700&&cl>-750&&cl<380)continue;for(let k=0;k<18&&n<900;k++){const s=cs+rnd(-120,120),l=cl+rnd(-120,120);if(s>-1200&&s<3700&&l>-750&&l<380)continue;const sc=rnd(.7,1.4);m.makeScale(sc,sc*rnd(.8,1.3),sc);m.setPosition(l,0,-s);im.setMatrixAt(n++,m)}}scene.add(im)}
+ const bad=(s,l)=>(s>-1200&&s<3700&&l>-750&&l<520)||s<-2800||l>5900||(s>2900&&s<3400&&l>300&&l<800);
+ while(n<900){const cs=rnd(-2700,9000),cl=rnd(-6000,5800);if(bad(cs,cl))continue;for(let k=0;k<18&&n<900;k++){const s=cs+rnd(-120,120),l=cl+rnd(-120,120);if(bad(s,l))continue;const sc=rnd(.7,1.4);m.makeScale(sc,sc*rnd(.8,1.3),sc);m.setPosition(l,0,-s);im.setMatrixAt(n++,m)}}scene.add(im)}
 for(let i=0;i<22;i++){const r=rnd(1200,3200),h=rnd(200,520);const c=new THREE.Mesh(new THREE.ConeGeometry(r,h,7),new THREE.MeshLambertMaterial({color:0x5c6957,flatShading:true}));
   const far=i<14;c.position.copy(far?wp(rnd(7000,22000),rnd(-15000,-2500),h/2-10):wp(rnd(-22000,-9000),rnd(-14000,-3500),h/2-10));c.rotation.y=rnd(0,6);scene.add(c)}
 for(let i=0;i<6;i++){const r=rnd(400,1200),h=rnd(80,220);const c=new THREE.Mesh(new THREE.ConeGeometry(r,h,7),new THREE.MeshLambertMaterial({color:0x55634f,flatShading:true}));c.position.copy(wp(rnd(-12000,14000),rnd(5000,16000),h/2-5));scene.add(c)}
