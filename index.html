@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>기억의 활주로</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 조용하고 정중한 추모. 게임이지만 점수 대신 '생존'만 이야기한다.
+   IDEA: 새벽 활주로를 옆에서 본 단면도. 활주로 끝 너머, 둔덕이 있던 자리는 점선으로만 남는다.
+   PICTURE: 화면 전체가 캔버스. 비행기, 활주로, 들판, 그리고 둔덕이 있던 자리의 흰 국화.
+   COLOUR and TYPE: 새벽 회청색 하늘, 흰색, 경고에만 쓰는 붉은색. 제목은 Noto Serif KR, 본문은 Noto Sans KR.
+   LAYOUT: 위쪽에 접근 단면도 띠, 왼쪽에 계기판, 오른쪽 아래에 조종 버튼, 시작/결과는 가운데 카드. */
+:root{color-scheme:dark;--bg:#0d141c;--ink:#eef2f5;--mute:#9fb0bf;--warn:#ff5a4e;--ok:#bfe3c9;--card:rgba(10,16,24,.88)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,"Malgun Gothic",sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#hud{position:fixed;left:14px;top:118px;display:grid;grid-template-columns:auto auto;gap:2px 14px;padding:10px 14px;background:rgba(8,12,18,.55);border-radius:10px;font-size:14px;pointer-events:none}
+#hud b{font:700 18px/1.3 "Noto Sans KR",sans-serif;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#hud span{color:var(--mute);align-self:center}
+#warn{position:fixed;left:50%;top:132px;transform:translateX(-50%);font:700 22px "Noto Sans KR",sans-serif;color:var(--warn);text-shadow:0 0 12px rgba(0,0,0,.8);pointer-events:none;white-space:nowrap}
+#call{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);font:700 40px "Noto Sans KR",sans-serif;color:#fff;opacity:0;text-shadow:0 2px 14px rgba(0,0,0,.6);pointer-events:none}
+#help{position:fixed;right:14px;top:118px;font-size:13px;color:var(--mute);text-align:right;background:rgba(8,12,18,.45);padding:8px 12px;border-radius:10px;pointer-events:none}
+#pad{position:fixed;right:14px;bottom:14px;display:grid;grid-template-columns:repeat(2,64px);gap:8px}
+#pad button{height:56px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(10,16,24,.6);color:#fff;font:500 15px "Noto Sans KR",sans-serif;touch-action:none;user-select:none}
+#pad button:active{background:rgba(255,255,255,.2)}
+.ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(5,8,12,.72);overflow:auto}
+.ov.on{display:flex}
+.card{max-width:620px;width:100%;background:var(--card);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:clamp(22px,4vw,40px);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+h1,h2{font-family:"Noto Serif KR",serif;font-weight:700;line-height:1.15;margin:0 0 12px;text-wrap:balance}
+h1{font-size:clamp(30px,5vw,44px)}h2{font-size:clamp(26px,4vw,36px)}
+.date{color:var(--mute);letter-spacing:.02em;margin:0 0 6px}
+p{margin:0 0 12px}.mute{color:var(--mute);font-size:14px}
+.ribbon{display:block;width:34px;height:46px;margin:0 0 14px}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.btn{min-height:46px;padding:0 20px;border-radius:12px;border:1px solid rgba(255,255,255,.3);background:transparent;color:#fff;font:500 16px "Noto Sans KR",sans-serif;cursor:pointer}
+.btn.pri{background:#eef2f5;color:#0d141c;border-color:#eef2f5}
+.btn:focus-visible{outline:3px solid #9fd3ff;outline-offset:2px}
+ul.k{margin:6px 0 12px;padding-left:20px}ul.k li{margin:2px 0}
+kbd{font:500 13px "Noto Sans KR",sans-serif;border:1px solid rgba(255,255,255,.35);border-radius:5px;padding:0 6px}
+table{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:15px}
+td{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.1)}td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.big{font:700 20px "Noto Sans KR",sans-serif;color:var(--ok);margin:0 0 14px}
+.bad{color:var(--warn)}
+#silence{font-family:"Noto Serif KR",serif;font-size:clamp(28px,5vw,40px);text-align:center;color:#fff}
+#silence small{display:block;font:16px "Noto Sans KR",sans-serif;color:var(--mute);margin-top:12px}
+@media(max-width:600px){#hud{top:106px;font-size:12px;padding:8px 10px}#hud b{font-size:15px}#help{display:none}#call{font-size:30px}#warn{font-size:18px;top:auto;bottom:150px}}
+@media(prefers-reduced-motion:reduce){#call{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <span>속도</span><b id="hSpd">-</b>
+  <span>고도</span><b id="hAlt">-</b>
+  <span>강하율</span><b id="hVs">-</b>
+  <span>기수각</span><b id="hPit">-</b>
+  <span>추력</span><b id="hThr">-</b>
+  <span>활주로까지</span><b id="hDist">-</b>
+</div>
+<div id="warn"></div>
+<div id="call"></div>
+<div id="help"><kbd>↑</kbd> 기수 올림 · <kbd>↓</kbd> 기수 내림<br><kbd>X</kbd> 추력 올림 · <kbd>Z</kbd> 추력 내림<br><kbd>P</kbd> 일시정지 · <kbd>R</kbd> 다시 시작</div>
+<div id="pad">
+  <button data-k="up">기수 ▲</button><button data-k="thrUp">추력 +</button>
+  <button data-k="down">기수 ▼</button><button data-k="thrDn">추력 −</button>
+</div>
+
+<div class="ov on" id="intro"><div class="card">
+  <svg class="ribbon" viewBox="0 0 34 46" aria-hidden="true"><path d="M17 4c-6 0-9 5-7 11l-8 27 7-3 4 6 4-16 4 16 4-6 7 3-8-27c2-6-1-11-7-11z" fill="#eef2f5"/><path d="M17 9c-3 0-4 3-3 6l3 8 3-8c1-3 0-6-3-6z" fill="#0d141c"/></svg>
+  <p class="date">2024년 12월 29일 · 무안국제공항</p>
+  <h1>희생자 179명을 기억합니다</h1>
+  <p>이 체험은 그날의 사고를 그대로 재현하지 않습니다. 활주로 끝에 콘크리트 둔덕이 없었다면 어땠을지 생각해 보기 위해 만든 가상 착륙입니다.</p>
+  <p><b>상황</b> · 가상의 여객기가 조류 충돌로 엔진 하나를 잃었습니다. 남은 추력이 약하고 랜딩기어와 플랩을 쓸 수 없습니다. 바퀴 없이 동체로 활주로에 내려야 합니다.</p>
+  <p><b>목표</b> · 활주로 위에, 분당 700피트(fpm) 이하로 부드럽게 동체착륙하세요. 이 활주로 끝에는 둔덕이 없습니다.</p>
+  <ul class="k mute">
+    <li><kbd>↑</kbd> <kbd>↓</kbd> 기수 올림·내림, <kbd>X</kbd> <kbd>Z</kbd> 추력 올림·내림 (휴대폰은 오른쪽 아래 버튼)</li>
+    <li>접지 직전에 기수를 살짝 들어 강하율을 줄이세요(플레어). 너무 들면 실속합니다.</li>
+  </ul>
+  <div class="btns"><button class="btn pri" id="bStart">착륙 도전 시작</button><button class="btn" id="bSilence">묵념 (30초)</button></div>
+</div></div>
+
+<div class="ov" id="silenceOv"><div id="silence">묵념<small id="silenceT">30</small></div></div>
+
+<div class="ov" id="pause"><div class="card"><h2>일시정지</h2><div class="btns"><button class="btn pri" id="bResume">계속</button><button class="btn" id="bRestart2">처음부터</button></div></div></div>
+
+<div class="ov" id="result"><div class="card">
+  <h2 id="rTitle"></h2>
+  <p class="big" id="rSub"></p>
+  <table id="rTable"></table>
+  <p id="rBerm"></p>
+  <p class="mute">2024년 12월 29일 무안에서 희생된 179명의 명복을 빕니다. 이 체험은 단순화한 가상 시뮬레이션이며, 실제 사고의 경위나 책임을 판단하지 않습니다.</p>
+  <div class="btns"><button class="btn pri" id="bAgain">다시 도전</button><button class="btn" id="bHome">처음 화면</button></div>
+</div></div>
+
+<script>
+{
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+const G=9.81,M=60000,S=125,RHO=1.2,TMAX=60000,DEG=Math.PI/180;
+const RWY=2800,BERM=RWY+264,START_X=-6000,AIM=300;
+const MU_RWY=0.14,MU_GRASS=0.45,MAX_VS=3.6;
+let W=0,H=0,DPR=1,st=null,running=false,paused=false,last=0,sc=1.2;
+const keys={up:0,down:0,thrUp:0,thrDn:0};
+const clouds=Array.from({length:14},(_,i)=>({x:i*900-7000+Math.random()*500,y:420+Math.random()*260,r:120+Math.random()*160}));
+const hills=Array.from({length:40},(_,i)=>({x:i*600-9000,h:60+Math.sin(i*1.7)*30+Math.random()*40}));
+
+function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}
+addEventListener('resize',resize);resize();
+
+function reset(){
+  st={x:START_X,h:315,V:82,gam:-3*DEG,th:6*DEG,thr:0.42,phase:'air',trail:[],parts:[],td:null,bermV:null,calls:new Set(),stall:false,t:0};
+  sc=1.2;
+}
+function CL(a){const as=14*DEG;return a<=as?0.3+5.5*a:Math.max(0.5,0.3+5.5*as-4*(a-as))}
+
+function step(dt){
+  const s=st;s.t+=dt;
+  if(s.phase==='air'){
+    s.th+=(keys.up-keys.down)*3*DEG*dt;
+    s.th=Math.max(-8*DEG,Math.min(18*DEG,s.th));
+    s.thr=Math.max(0,Math.min(1,s.thr+(keys.thrUp-keys.thrDn)*0.35*dt));
+    const a=s.th-s.gam,q=0.5*RHO*s.V*s.V;
+    const ge=s.h<34?1+0.12*(1-s.h/34)**2:1;
+    const cl=CL(a)*ge,cd=0.03+0.06*cl*cl/ge;
+    const L=q*S*cl,D=q*S*cd,T=s.thr*TMAX;
+    const dV=(T*Math.cos(a)-D)/M-G*Math.sin(s.gam);
+    const dg=(L+T*Math.sin(a)-M*G*Math.cos(s.gam))/(M*Math.max(s.V,20));
+    s.V=Math.max(20,s.V+dV*dt);s.gam+=dg*dt;
+    s.x+=s.V*Math.cos(s.gam)*dt;s.h+=s.V*Math.sin(s.gam)*dt;
+    s.stall=a>14*DEG;
+    if(Math.random()<dt*25)s.parts.push({x:s.x-8,h:s.h+1.5,vx:s.V*0.2,vh:0.5,life:2.5,max:2.5,k:'smoke'});
+    if(s.h<=0){s.h=0;touchdown();}
+    else if(s.x>RWY+150){fail('활주로를 지나쳤습니다','공중에 뜬 채로 활주로 끝을 넘었습니다. 조금 더 일찍 내려가야 합니다.');}
+    else if(s.h>900){fail('고도가 너무 높아졌습니다','활주로 방향으로 다시 내려가지 못했습니다.');}
+  }else if(s.phase==='slide'){
+    s.th+=(0-s.th)*Math.min(1,dt*2);s.gam=0;s.h=0;
+    const onRwy=s.x<=RWY,mu=onRwy?MU_RWY:MU_GRASS;
+    const D=0.5*RHO*s.V*s.V*S*0.08;
+    const prevX=s.x;
+    s.V=Math.max(0,s.V-(mu*G+D/M)*dt);s.x+=s.V*dt;
+    if(prevX<BERM&&s.x>=BERM)s.bermV=s.V;
+    const n=s.V>3?(onRwy?6:4):0;
+    for(let i=0;i<n;i++)if(Math.random()<dt*20)s.parts.push({x:s.x-2+Math.random()*10,h:0.3,vx:s.V*(0.3+Math.random()*0.3),vh:onRwy?1+Math.random()*3:0.5+Math.random()*1.5,life:onRwy?0.6:1.6,max:onRwy?0.6:1.6,k:onRwy?'spark':'dust'});
+    if(s.V<=0.3){s.phase='done';setTimeout(success,1200);}
+  }
+  for(const p of s.parts){p.x+=p.vx*dt;p.h+=p.vh*dt;p.vh-=p.k==='spark'?9*dt:0;p.life-=dt}
+  s.parts=s.parts.filter(p=>p.life>0&&p.h>-1);
+  if(s.t%0.25<dt)s.trail.push([s.x,s.h]);
+  const ft=s.h*3.281;
+  for(const c of[100,50,40,30,20,10])if(s.phase==='air'&&ft<c&&!s.calls.has(c)&&s.x>-2000){s.calls.add(c);callout(String(c))}
+}
+
+function touchdown(){
+  const s=st,vs=-s.V*Math.sin(s.gam);
+  s.td={x:s.x,V:s.V,vs,th:s.th};
+  if(s.x<-60)return fail('활주로 앞에 내렸습니다','활주로에 닿기 전에 땅에 닿았습니다. 추력을 조금 더 쓰거나 기수를 살짝 드세요.');
+  if(s.x>RWY)return fail('활주로를 벗어나 내렸습니다','활주로 끝을 넘어서 접지했습니다.');
+  if(s.th<-1*DEG)return fail('기수부터 닿았습니다','기수를 너무 숙인 채 접지했습니다. 접지 직전에 기수를 수평보다 조금 드세요.');
+  if(s.th>12*DEG)return fail('꼬리부터 세게 닿았습니다','기수를 너무 많이 들었습니다.');
+  if(vs>MAX_VS)return fail('너무 세게 내렸습니다',`강하율이 ${Math.round(vs*196.85)} fpm였습니다. 700 fpm 이하로 줄이려면 접지 직전에 기수를 살짝 드세요.`);
+  s.phase='slide';s.thr=0;callout(vs<1.5?'아주 부드러운 접지':vs<2.5?'좋은 접지':'거친 접지');
+}
+
+function callout(t){const e=$('call');e.textContent=t;e.style.transition='none';e.style.opacity=1;requestAnimationFrame(()=>{e.style.transition='opacity 1.2s ease 0.4s';e.style.opacity=0})}
+
+function fail(title,why){
+  running=false;st.phase='fail';
+  $('rTitle').textContent='착륙 실패';$('rSub').textContent=title;$('rSub').className='big bad';
+  const td=st.td;
+  $('rTable').innerHTML=td?row('접지 위치',fmtPos(td.x))+row('접지 속도',Math.round(td.V*1.944)+' kt')+row('강하율',Math.round(td.vs*196.85)+' fpm')+row('기수각',(td.th/DEG).toFixed(1)+'°'):'';
+  $('rBerm').textContent=why;
+  setTimeout(()=>$('result').classList.add('on'),500);
+}
+function success(){
+  running=false;const s=st,td=s.td;
+  $('rTitle').textContent='착륙 성공';$('rSub').textContent='탑승자 181명 전원 생존';$('rSub').className='big';
+  $('rTable').innerHTML=row('접지 위치',fmtPos(td.x))+row('접지 속도',Math.round(td.V*1.944)+' kt')+row('강하율',Math.round(td.vs*196.85)+' fpm')+row('멈춘 곳',s.x<=RWY?`활주로 위 (끝까지 ${Math.round(RWY-s.x)} m)`:`활주로 끝에서 ${Math.round(s.x-RWY)} m 지나 들판`);
+  $('rBerm').textContent=s.bermV!=null
+    ?`실제 공항에는 활주로 끝에서 약 264 m 떨어진 곳에 콘크리트 둔덕이 있었습니다. 당신의 비행기는 그 자리를 시속 ${Math.round(s.bermV*3.6)} km로 지나갔습니다. 그곳에 둔덕이 있었다면 결과는 달랐을 것입니다.`
+    :s.x>RWY?`비행기는 활주로를 벗어났지만, 실제 콘크리트 둔덕이 있던 자리(활주로 끝 +264 m)보다 ${Math.round(BERM-s.x)} m 앞에서 멈췄습니다.`
+    :'비행기는 활주로 위에서 멈췄습니다. 실제 둔덕은 활주로 끝에서 약 264 m 떨어진 곳에 있었습니다.';
+  $('result').classList.add('on');
+}
+const row=(a,b)=>`<tr><td>${a}</td><td>${b}</td></tr>`;
+const fmtPos=x=>x<0?`활주로 시단 ${Math.round(-x)} m 앞`:`활주로 시단에서 ${Math.round(x)} m`;
+
+// ---------- drawing ----------
+function draw(){
+  const s=st;
+  const target=Math.max(1.8,Math.min(4,H*0.35/(s.h+20)));sc+=(target-sc)*0.04;
+  const px=W*0.35,py=Math.min(H*0.55,H*0.8-s.h*sc),gy=py+s.h*sc;
+  const X=wx=>px+(wx-s.x)*sc,Y=wh=>gy-wh*sc;
+  // sky
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#3b4d63');g.addColorStop(0.6,'#8a9cad');g.addColorStop(1,'#c9c7c0');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // clouds (parallax)
+  ctx.fillStyle='rgba(235,240,245,.18)';
+  for(const c of clouds){const cx=px+(c.x-s.x)*0.25,cy=Math.min(gy,H*1.2)-c.y*0.6;ctx.beginPath();ctx.ellipse(((cx%(W+800))+W+800)%(W+800)-400,cy,c.r,c.r*0.28,0,0,7);ctx.fill()}
+  // hills
+  ctx.fillStyle='#5d6e72';ctx.beginPath();ctx.moveTo(0,H);
+  for(const h of hills){const hx=px+(h.x-s.x)*0.12;ctx.lineTo(hx,gy-h.h*0.9-20)}ctx.lineTo(W,H);ctx.fill();
+  if(gy<H+40){
+    // ground
+    ctx.fillStyle='#4f6b45';ctx.fillRect(0,gy,W,H-gy);
+    ctx.fillStyle='#3f5838';ctx.fillRect(0,gy+Math.max(10,4*sc),W,H);
+    // runway
+    const rh=Math.max(6,3.2*sc);
+    ctx.fillStyle='#2f3337';ctx.fillRect(X(0),gy,(RWY)*sc,rh);
+    ctx.fillStyle='#e9ecef';
+    for(let i=0;i<8;i++)ctx.fillRect(X(6+i*7),gy+rh*0.2,4*sc,rh*0.6);
+    for(let x=120;x<RWY-60;x+=60)ctx.fillRect(X(x),gy+rh*0.4,30*sc,Math.max(1,rh*0.15));
+    for(let x=0;x<=RWY;x+=60){ctx.fillStyle=x===0?'#7dff9a':x>=RWY-60?'#ff5a4e':'#fff6d8';ctx.beginPath();ctx.arc(X(x),gy-1,Math.max(1.5,0.5*sc),0,7);ctx.fill()}
+    // approach lights
+    for(let x=-900;x<0;x+=30){const hh=2+(-x/900)*6;ctx.strokeStyle='#666';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(X(x),gy);ctx.lineTo(X(x),Y(hh));ctx.stroke();ctx.fillStyle='#fffbe6';ctx.beginPath();ctx.arc(X(x),Y(hh),Math.max(1.5,0.5*sc),0,7);ctx.fill()}
+    // berm memorial: dashed outline + chrysanthemum
+    const bx=X(BERM);
+    if(bx>-200&&bx<W+200){
+      ctx.setLineDash([6,5]);ctx.strokeStyle='rgba(255,255,255,.75)';ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.moveTo(bx-25*sc,gy);ctx.lineTo(bx-8*sc,Y(4));ctx.lineTo(bx+8*sc,Y(4));ctx.lineTo(bx+25*sc,gy);ctx.stroke();ctx.setLineDash([]);
+      flower(bx,gy-2,Math.max(5,1.6*sc));
+      ctx.fillStyle='#fff';ctx.font='500 13px "Noto Sans KR",sans-serif';ctx.textAlign='center';
+      ctx.fillText('실제 콘크리트 둔덕이 있던 자리',bx,Y(4)-28);
+      ctx.fillStyle='rgba(255,255,255,.75)';ctx.font='12px "Noto Sans KR",sans-serif';ctx.fillText('활주로 끝 +264 m',bx,Y(4)-12);ctx.textAlign='left';
+    }
+    // trees far beyond
+    ctx.fillStyle='#2e4430';for(let x=4600;x<9000;x+=37){const tx=X(x);if(tx>-40&&tx<W+40){ctx.beginPath();ctx.ellipse(tx,gy-6*sc,4*sc,7*sc,0,0,7);ctx.fill()}}
+  }
+  // particles
+  for(const p of s.parts){const a=p.life/p.max;
+    if(p.k==='smoke'){ctx.fillStyle=`rgba(90,90,95,${a*0.35})`;ctx.beginPath();ctx.arc(X(p.x),Y(p.h),(3+(1-a)*6)*sc*0.6,0,7);ctx.fill()}
+    else if(p.k==='spark'){ctx.fillStyle=`rgba(255,${160+Math.random()*80|0},60,${a})`;ctx.fillRect(X(p.x),Y(p.h),2,2)}
+    else{ctx.fillStyle=`rgba(120,100,70,${a*0.5})`;ctx.beginPath();ctx.arc(X(p.x),Y(p.h),(1+(1-a)*4)*sc,0,7);ctx.fill()}}
+  // plane
+  plane(px,py,s.th,sc);
+  profile();
+}
+function flower(x,y,r){ctx.fillStyle='#fff';for(let i=0;i<10;i++){const a=i/10*Math.PI*2;ctx.beginPath();ctx.ellipse(x+Math.cos(a)*r*0.7,y-r+Math.sin(a)*r*0.7,r*0.55,r*0.22,a,0,7);ctx.fill()}ctx.fillStyle='#f3e7a6';ctx.beginPath();ctx.arc(x,y-r,r*0.3,0,7);ctx.fill();ctx.strokeStyle='#5d7a4f';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x,y-r*0.4);ctx.lineTo(x,y+2);ctx.stroke()}
+function plane(x,y,th,k){
+  ctx.save();ctx.translate(x,y);ctx.rotate(-th);ctx.scale(k,k);
+  ctx.fillStyle='rgba(0,0,0,.15)';
+  // horizontal stab
+  ctx.fillStyle='#c9d1d8';ctx.beginPath();ctx.ellipse(-16,-3.2,4.5,0.7,0,0,7);ctx.fill();
+  // fuselage
+  const f=ctx.createLinearGradient(0,-4.2,0,0);f.addColorStop(0,'#ffffff');f.addColorStop(0.7,'#e3e8ec');f.addColorStop(1,'#aeb8c1');
+  ctx.fillStyle=f;ctx.beginPath();ctx.moveTo(-19.5,-3.6);ctx.lineTo(14,-4.1);ctx.quadraticCurveTo(19.8,-3.8,20,-1.6);ctx.quadraticCurveTo(19.5,0,16,0);ctx.lineTo(-10,0);ctx.quadraticCurveTo(-16,-0.6,-19.5,-2.8);ctx.closePath();ctx.fill();
+  // stripe
+  ctx.strokeStyle='#4f6f8f';ctx.lineWidth=0.35;ctx.beginPath();ctx.moveTo(-17,-1.4);ctx.lineTo(18.5,-1.4);ctx.stroke();
+  // tail fin
+  ctx.fillStyle='#34506b';ctx.beginPath();ctx.moveTo(-11,-3.8);ctx.lineTo(-17.5,-11.5);ctx.lineTo(-19.3,-11.5);ctx.lineTo(-19.4,-3.5);ctx.closePath();ctx.fill();
+  // windows
+  ctx.fillStyle='#2b3a48';for(let i=-14;i<14;i+=1.05){ctx.fillRect(i,-2.9,0.45,0.55)}
+  ctx.beginPath();ctx.moveTo(16.6,-3.4);ctx.lineTo(18.8,-3.1);ctx.lineTo(19.2,-2.4);ctx.lineTo(16.6,-2.5);ctx.closePath();ctx.fill();
+  // wing + engine
+  ctx.fillStyle='#9aa6b1';ctx.beginPath();ctx.moveTo(6,-1.2);ctx.lineTo(-6,-0.9);ctx.lineTo(-8,-0.5);ctx.lineTo(5,-0.6);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#8e9aa5';ctx.beginPath();ctx.ellipse(6,-0.9,3.2,1.05,0,0,7);ctx.fill();
+  ctx.fillStyle='#3a434b';ctx.beginPath();ctx.ellipse(9.1,-0.9,0.3,0.95,0,0,7);ctx.fill();
+  ctx.restore();
+}
+function profile(){
+  const s=st,x0=14,y0=10,w=W-28,h=90,xmin=-6500,xmax=4300,hmax=360;
+  const PX=x=>x0+(x-xmin)/(xmax-xmin)*w,PY=a=>y0+h-8-a/hmax*(h-16);
+  ctx.fillStyle='rgba(8,12,18,.55)';ctx.beginPath();ctx.roundRect(x0,y0,w,h,10);ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.3)';ctx.setLineDash([4,4]);ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(PX(START_X),PY(Math.tan(3*DEG)*(AIM-START_X)));ctx.lineTo(PX(AIM),PY(0));ctx.stroke();ctx.setLineDash([]);
+  ctx.strokeStyle='#cfd6dc';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(PX(0),PY(0));ctx.lineTo(PX(RWY),PY(0));ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,.2)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(PX(xmin),PY(0));ctx.lineTo(PX(0),PY(0));ctx.moveTo(PX(RWY),PY(0));ctx.lineTo(PX(xmax),PY(0));ctx.stroke();
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(PX(BERM),PY(0)-5,3,0,7);ctx.fill();
+  ctx.strokeStyle='#9fd3ff';ctx.lineWidth=1.5;ctx.beginPath();s.trail.forEach(([a,b],i)=>i?ctx.lineTo(PX(a),PY(b)):ctx.moveTo(PX(a),PY(b)));ctx.lineTo(PX(s.x),PY(s.h));ctx.stroke();
+  ctx.fillStyle='#9fd3ff';ctx.beginPath();ctx.arc(PX(s.x),PY(s.h),4,0,7);ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.7)';ctx.font='12px "Noto Sans KR",sans-serif';
+  ctx.fillText('접근 경로 (점선: 3° 기준선)',x0+10,y0+16);
+  ctx.textAlign='center';ctx.fillText('활주로',PX(RWY/2),PY(0)+-8);ctx.textAlign='left';
+}
+function hud(){
+  const s=st,vs=-s.V*Math.sin(s.gam)*196.85;
+  $('hSpd').textContent=Math.round(s.V*1.944)+' kt';
+  $('hAlt').textContent=Math.round(s.h*3.281)+' ft';
+  $('hVs').textContent=(s.phase==='air'?Math.round(vs):0)+' fpm';
+  $('hVs').style.color=s.phase==='air'&&s.h<60&&vs>700?'#ff5a4e':'';
+  $('hPit').textContent=(s.th/DEG).toFixed(1)+'°';
+  $('hThr').textContent=Math.round(s.thr*100)+' %';
+  $('hDist').textContent=s.x<0?(-s.x/1000).toFixed(2)+' km':s.x<=RWY?'활주로 위':'활주로 지남';
+  $('warn').textContent=s.phase==='air'&&s.stall&&(s.t*4|0)%2?'실속 경고 — 기수를 내리세요':s.phase==='air'&&s.h<60&&vs>700&&(s.t*4|0)%2?'강하율이 큽니다':'';
+}
+
+function loop(t){
+  const dt=Math.min(0.05,(t-last)/1000||0);last=t;
+  if(running&&!paused){let n=6;while(n--)step(dt/6)}
+  if(st){draw();hud()}
+  requestAnimationFrame(loop);
+}
+
+function start(){['intro','result','pause'].forEach(i=>$(i).classList.remove('on'));reset();running=true;paused=false}
+function setPause(p){if(!running)return;paused=p;$('pause').classList.toggle('on',p)}
+$('bStart').onclick=start;$('bAgain').onclick=start;$('bRestart2').onclick=start;
+$('bResume').onclick=()=>setPause(false);
+$('bHome').onclick=()=>{$('result').classList.remove('on');$('intro').classList.add('on')};
+$('bSilence').onclick=()=>{let n=30;$('silenceOv').classList.add('on');$('silenceT').textContent=n;const iv=setInterval(()=>{n--;$('silenceT').textContent=n;if(n<=0){clearInterval(iv);$('silenceOv').classList.remove('on')}},1000)};
+const km={ArrowUp:'up',ArrowDown:'down',KeyX:'thrUp',KeyZ:'thrDn'};
+addEventListener('keydown',e=>{if(km[e.code]){keys[km[e.code]]=1;e.preventDefault()}
+  if(e.code==='KeyP'||e.code==='Escape')setPause(!paused);
+  if(e.code==='KeyR'&&(running||$('result').classList.contains('on')))start();});
+addEventListener('keyup',e=>{if(km[e.code])keys[km[e.code]]=0});
+for(const b of document.querySelectorAll('#pad button')){const k=b.dataset.k;
+  b.addEventListener('pointerdown',e=>{keys[k]=1;b.setPointerCapture(e.pointerId);e.preventDefault()});
+  for(const ev of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>keys[k]=0);}
+addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
+reset();requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
