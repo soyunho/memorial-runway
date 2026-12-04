@@ -47,6 +47,8 @@ p{margin:0 0 12px}.mute{color:var(--mute);font-size:14px}
 .btn.pri{background:#eef2f5;color:#0d141c;border-color:#eef2f5}
 .btn:disabled{opacity:.4;cursor:not-allowed}
 .btn:focus-visible,#pad button:focus-visible{outline:3px solid #9fd3ff;outline-offset:2px}
+label.assist{display:flex;gap:10px;align-items:flex-start;margin:4px 0 14px;padding:10px 12px;border:1px solid rgba(255,255,255,.18);border-radius:10px;font-size:14px;color:var(--mute);cursor:pointer}
+label.assist input{width:20px;height:20px;margin-top:2px;flex:none;accent-color:#9fd3ff}label.assist b{color:var(--ink)}
 ul.k{margin:6px 0 12px;padding-left:20px}ul.k li{margin:3px 0}
 kbd{font:500 13px "Noto Sans KR",sans-serif;border:1px solid rgba(255,255,255,.35);border-radius:5px;padding:0 6px}
 table{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:15px}
@@ -125,6 +127,7 @@ body.touch .kb,body:not(.touch) .tc{display:none}
     <li>접지 직전에 기수를 살짝 들어 강하율을 줄이세요(플레어). 너무 들면 실속합니다.</li>
   </ul>
   <p class="mute" id="loadErr" hidden>3D 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.</p>
+  <label class="assist"><input type="checkbox" id="cAssist" checked> <span><b>조종 보조</b> · 조종간을 놓으면 기수 자세를 유지하고 날개를 수평으로 펴며, 방향타를 자동으로 맞춥니다. 처음엔 켜 두세요. 끄면 완전 수동입니다.<span class="kb"> (<kbd>B</kbd>로 켜고 끄기)</span></span></label>
   <div class="btns"><button class="btn pri" id="bStart">착륙 도전 시작</button><button class="btn" id="bSilence">묵념 (30초)</button></div>
   <p class="mute" style="margin-top:14px">공항 배치는 공개 지도를 바탕으로 한 대략적인 모습입니다. 소리가 나옵니다(<kbd>M</kbd>로 끄기).</p>
 </div></div>
@@ -153,6 +156,9 @@ const RWY=2800,HW=22.5,BERM=RWY+264,START_S=-7000,AIM=300,MAX_VS=3.6,HDG0=190;
 const MU_RWY=0.14,MU_GRASS=0.45;
 const VIEWS=['조종석','뒤따라가기','밖에서 보기'];
 let W=innerWidth,H=innerHeight,st=null,running=false,paused=false,view=0,last=0,muted=false,fpv=null;
+// remembered between visits where storage is allowed (sandboxed frames may refuse it)
+const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+let assist=store.get('mr_assist')!=='0';
 const keys={up:0,down:0,left:0,right:0,yawL:0,yawR:0,thrUp:0,thrDn:0,trimUp:0,trimDn:0};
 const wp=(s,l,h)=>new THREE.Vector3(l,h,-s);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -414,11 +420,22 @@ function flyStep(dt){
   const s=st;
   // controls: surfaces follow the stick at a finite rate; keyboard input ramps, analog stick is proportional
   const rate=(cur,tgt,k)=>cur+clamp(tgt-cur,-k*dt,k*dt);
-  s.el=rate(s.el,keys.up-keys.down,1.5);s.ail=rate(s.ail,keys.right-keys.left,3);
+  const pIn=keys.up-keys.down,rIn=keys.right-keys.left,yIn=keys.yawR-keys.yawL;
+  // control assist (on by default): wings level, attitude hold and auto-rudder when the stick is let go
+  // roll: stick released -> wings back to level (with a little integral so no bank is left over)
+  let ailT=rIn;
+  if(assist&&Math.abs(rIn)<.05&&Math.abs(s.phi)<40*DEG){s.rollI=clamp((s.rollI||0)+s.phi*dt,-.3,.3);ailT=clamp(-2.6*s.phi-1.4*s.p-1.2*s.rollI,-.7,.7)}else s.rollI=0;
+  // pitch: the stick asks for a pitch rate (3°/s at full stick); released, the attitude is held.
+  // Elevator does the quick part, the trim wheel the steady part, like a pilot who trims as they go.
+  let elT=pIn;
+  if(assist){const qc=pIn*3*DEG;elT=clamp((qc-s.q)*10,-1,1);s.trim+=(qc-s.q)*2*dt}
+  s.el=rate(s.el,elT,assist?4:1.5);s.ail=rate(s.ail,ailT,3);
+  if(assist&&s.alpha>12*DEG)s.trim-=(s.alpha-12*DEG)*4*dt;                                // keep clear of the stall
   s.trim=clamp(s.trim+(keys.trimUp-keys.trimDn)*0.12*dt,-1,2);
   s.cmd=clamp(s.cmd+(keys.thrUp-keys.thrDn)*0.35*dt,0,1);
   s.thr+=(s.cmd-s.thr)*Math.min(1,dt/(s.cmd>s.thr?3.2:2));             // engine spools slower up than down
-  s.rud=clamp(s.rud+(keys.yawR-keys.yawL)*0.6*dt,-1,1);
+  s.rud=clamp(s.rud+yIn*0.6*dt,-1,1);
+  if(assist&&!yIn)s.rud+=(s.rudNeed-s.rud)*Math.min(1,dt*.8);
   // air-relative velocity in body axes (wind about 1 m/s from the right, plus gusts, weaker near the ground)
   const lowF=Math.min(1,s.h/60+0.35);
   const wl=-(1+gust(s.t,.35,0,1)),wv=gust(s.t*1.3,.45,2,3)*lowF,ws=gust(s.t*.8,.4,4,5);
@@ -685,7 +702,8 @@ function profile(){
   ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(PX(BERM),PY(0)-5,3,0,7);ctx.fill();
   ctx.strokeStyle='#9fd3ff';ctx.lineWidth=1.5;ctx.beginPath();s.trail.forEach(([a,b],i)=>i?ctx.lineTo(PX(a),PY(b)):ctx.moveTo(PX(a),PY(b)));ctx.lineTo(PX(s.s),PY(s.h));ctx.stroke();
   ctx.fillStyle='#9fd3ff';ctx.beginPath();ctx.arc(PX(s.s),PY(s.h),4,0,7);ctx.fill();
-  ctx.fillStyle='rgba(255,255,255,.75)';ctx.font='12px "Noto Sans KR",sans-serif';ctx.fillText(nar?'접근 경로 · 시점: '+VIEWS[view]:'접근 경로 (점선: 3° 기준선) · 시점: '+VIEWS[view]+' · 12월 29일 오전 9시 무렵, 맑음, 바람 약 1 m/s',x0+8,y0+15);
+  ctx.fillStyle='rgba(255,255,255,.75)';ctx.font='12px "Noto Sans KR",sans-serif';const asT=' · 조종 보조 '+(assist?'켬':'끔');
+  ctx.fillText(nar?'접근 경로 · 시점: '+VIEWS[view]+asT:'접근 경로 (점선: 3° 기준선) · 시점: '+VIEWS[view]+asT+' · 12월 29일 오전 9시 무렵, 맑음, 바람 약 1 m/s',x0+8,y0+15);
   ctx.textAlign='center';ctx.fillText('활주로 19',PX(RWY/2),PY(0)-8);ctx.textAlign='left';
 }
 function hud(){
@@ -782,6 +800,8 @@ function start(){['intro','result','pause'].forEach(i=>$(i).classList.remove('on
   if(window.speechSynthesis&&!start.unlocked){start.unlocked=1;try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}}reset();running=true;paused=false}
 function setPause(p){if(!running)return;paused=p;$('pause').classList.toggle('on',p)}
 function toggleMute(){muted=!muted;$('bMute').textContent=muted?'소리 켬':'소리 끔';if(muted&&window.speechSynthesis)speechSynthesis.cancel()}
+function setAssist(v){assist=v;$('cAssist').checked=v;store.set('mr_assist',v?'1':'0');if(running)callout(v?'조종 보조 켬':'조종 보조 끔')}
+$('cAssist').checked=assist;$('cAssist').onchange=e=>setAssist(e.target.checked);
 $('bStart').onclick=start;$('bAgain').onclick=start;$('bRestart2').onclick=start;
 $('bResume').onclick=()=>setPause(false);$('bPause').onclick=()=>setPause(!paused);
 $('bHome').onclick=()=>{$('result').classList.remove('on');$('intro').classList.add('on')};
@@ -792,6 +812,7 @@ addEventListener('keydown',e=>{if(km[e.code]){keys[km[e.code]]=1;e.preventDefaul
   if(e.code==='KeyP'||e.code==='Escape')setPause(!paused);
   if(e.code==='KeyV')setView((view+1)%3);
   if(e.code==='KeyM')toggleMute();
+  if(e.code==='KeyB')setAssist(!assist);
   if(e.code==='KeyR'&&(running||$('result').classList.contains('on')))start()});
 addEventListener('keyup',e=>{if(km[e.code])keys[km[e.code]]=0});
 for(const b of document.querySelectorAll('#pad button[data-k],#tpad button[data-k]')){const k=b.dataset.k;
