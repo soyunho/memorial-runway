@@ -482,6 +482,55 @@ const blink={beacon:[],strobe:[]};
  blink.beacon.push(lightSprite(0xff2020,1.8,0,4.05,-2),lightSprite(0xff2020,1.8,0,-.05,1));
  blink.strobe.push(lightSprite(0xffffff,1.8,0,3.1,20.0));
  model.traverse(o=>{if(o.isMesh)o.castShadow=true})}
+// ---------- detailed 737-800 model (models/b738.glb) ----------
+// From the Flightradar24 3D models repo (GPL-2.0), converted from the FlightGear 737-800. Plain white house paint, no airline
+// marks; gear is up. The file is glTF 1.0, which three.js r128 no longer reads, so a small reader for it lives here. If the file
+// is missing (for example when the page is opened on its own), the hand-built airframe above stays.
+async function loadGLB1(url){
+  let ab=null;for(const u of url){try{const r=await fetch(u);if(r.ok){const b=await r.arrayBuffer();if(b.byteLength>20&&new DataView(b).getUint32(0,true)===0x46546C67){ab=b;break}}}catch(e){}}
+  if(!ab)throw new Error('model file not found');const dv=new DataView(ab);
+  if(dv.getUint32(0,true)!==0x46546C67||dv.getUint32(4,true)!==1)throw new Error('not glTF 1.0 binary');
+  const clen=dv.getUint32(12,true),J=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,20,clen))),body=20+clen;
+  const CT={5120:Int8Array,5121:Uint8Array,5122:Int16Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array},NC={SCALAR:1,VEC2:2,VEC3:3,VEC4:4};
+  const viewOff=id=>body+(J.bufferViews[id].byteOffset||0);
+  const accC={},acc=id=>{if(accC[id])return accC[id];const a=J.accessors[id],T=CT[a.componentType],n=NC[a.type],es=T.BYTES_PER_ELEMENT,off=viewOff(a.bufferView)+(a.byteOffset||0),st=a.byteStride||n*es;
+    const out=new T(a.count*n);if(st===n*es)out.set(new T(ab.slice(off,off+a.count*n*es)));
+    else for(let i=0;i<a.count;i++)out.set(new T(ab.slice(off+i*st,off+i*st+n*es)),i*n);
+    return accC[id]=new THREE.BufferAttribute(out,n)};
+  // the one texture: embedded JPEG
+  const texC={};for(const[id,t]of Object.entries(J.textures||{})){const im=J.images[t.source].extensions.KHR_binary_glTF,v=J.bufferViews[im.bufferView];
+    const bmp=await createImageBitmap(new Blob([new Uint8Array(ab,body+(v.byteOffset||0),v.byteLength)],{type:im.mimeType}));
+    const tx=new THREE.Texture(bmp);tx.flipY=false;tx.wrapS=tx.wrapT=THREE.RepeatWrapping;tx.anisotropy=renderer.capabilities.getMaxAnisotropy();tx.needsUpdate=true;texC[id]=tx}
+  const matC={},mat=id=>{if(matC[id])return matC[id];const m=J.materials[id],v=m.values||{},tech=J.techniques[m.technique]||{},en=(tech.states&&tech.states.enable)||[];
+    const side=en.includes(2884)?THREE.FrontSide:THREE.DoubleSide,tr=v.transparency!=null&&en.includes(3042);let o;
+    if(typeof v.diffuse==='string')o=new THREE.MeshPhysicalMaterial({map:texC[v.diffuse],roughness:.3,metalness:.05,clearcoat:.8,clearcoatRoughness:.12,side});
+    else{const d=v.diffuse||[.8,.8,.8,1];o=new THREE.MeshStandardMaterial({color:new THREE.Color(d[0],d[1],d[2]),roughness:tr?.05:.45,metalness:tr?.2:.5,side});
+      if(tr){o.transparent=true;o.opacity=Math.min(.6,v.transparency);o.depthWrite=false;o.color.set(0x1c2630)}}
+    return matC[id]=o};
+  const geoC={},node=id=>{const n=J.nodes[id],g=new THREE.Group();g.name=n.name||id;
+    if(n.matrix){g.matrix.fromArray(n.matrix);g.matrix.decompose(g.position,g.quaternion,g.scale)}
+    for(const mid of n.meshes||[])for(const[i,p]of J.meshes[mid].primitives.entries()){if(p.mode!=null&&p.mode!==4)continue;
+      const key=mid+'/'+i;let geo=geoC[key];if(!geo){geo=new THREE.BufferGeometry();const A=p.attributes;
+        geo.setAttribute('position',acc(A.POSITION));if(A.NORMAL)geo.setAttribute('normal',acc(A.NORMAL));if(A.TEXCOORD_0)geo.setAttribute('uv',acc(A.TEXCOORD_0));
+        if(p.indices)geo.setIndex(acc(p.indices));if(!A.NORMAL)geo.computeVertexNormals();geoC[key]=geo}
+      const m=new THREE.Mesh(geo,mat(p.material));m.castShadow=true;m.name=g.name;g.add(m)}
+    for(const c of n.children||[])g.add(node(c));return g};
+  const root=new THREE.Group();for(const id of J.scenes[J.scene].nodes)root.add(node(id));return root}
+// the repo / GitHub Pages copy first, then the copy stored with the Claude artifact
+loadGLB1(['models/b738.glb','/_blob/7626773eb66a51525706c295f82343ac']).then(root=>{
+  // fit to the sim's airframe frame: nose toward -Z, up +Y, 39.5 m long, engine nacelles' lowest point on the belly line
+  const box=new THREE.Box3(),c=new THREE.Vector3(),sz=new THREE.Vector3();root.updateMatrixWorld(true);box.setFromObject(root);box.getSize(sz);
+  if(sz.x>sz.z)root.rotation.y=Math.PI/2;                                   // fuselage along Z
+  root.updateMatrixWorld(true);box.setFromObject(root);box.getSize(sz);root.scale.multiplyScalar(39.5/sz.z);
+  const tail=root.getObjectByName('vstab')||root.getObjectByName('rudder');root.updateMatrixWorld(true);
+  if(tail){new THREE.Box3().setFromObject(tail).getCenter(c);box.setFromObject(root);if(c.z<box.getCenter(new THREE.Vector3()).z)root.rotation.y+=Math.PI}
+  root.updateMatrixWorld(true);box.setFromObject(root);box.getCenter(c);
+  root.position.set(-c.x,-box.min.y-0.15,-19.7-box.min.z);
+  // hide the hand-built airframe, keep its lights
+  model.traverse(o=>{if(o.isMesh||o.isLineSegments||o.isInstancedMesh)o.visible=false});
+  model.add(root);
+  // this fuselage is a little slimmer and shorter: beacons on its skin, tail strobe on the tail cone
+  blink.beacon[0].position.set(0,4.75,-2);blink.beacon[1].position.set(0,.55,1);blink.strobe[blink.strobe.length-1].position.set(0,3.0,18.7)}).catch(e=>console.warn('737 model not loaded, using the built-in airframe:',e.message));
 const shadow=new THREE.Mesh(new THREE.PlaneGeometry(36,42),new THREE.MeshBasicMaterial({map:tex(128,128,g=>{const r=g.createRadialGradient(64,64,0,64,64,64);r.addColorStop(0,'rgba(0,0,0,.55)');r.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=r;g.fillRect(0,0,128,128)}),transparent:true,depthWrite:false}));
 shadow.rotation.order='YXZ';shadow.rotation.x=-Math.PI/2;scene.add(shadow);
 
